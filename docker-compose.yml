@@ -1,0 +1,25 @@
+name: agent-session-guard-lab
+
+services:
+  agent-session-guard-lab:
+    build: .
+    image: agent-session-guard-lab:latest
+    container_name: agent-session-guard-lab
+    ports:
+      - "127.0.0.1:${HOST_PORT:-7845}:7845"
+    # Mock needs no settings. Owner-run Real settings live only in this lab's optional .env.
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      - PORT=7845
+      - BIND_ALL=1
+      - LAB_ALLOWED_HOSTS=localhost:${HOST_PORT:-7845},127.0.0.1:${HOST_PORT:-7845},agent-session-guard-lab:7845,agent-session-guard.local.ping-devops.com:8443,local.ping-devops.com:8443
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped

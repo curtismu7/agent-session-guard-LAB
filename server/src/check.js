@@ -40,7 +40,7 @@ export function checkPolicy(rules) {
     const without = evaluateRules('session', request, activeRules.filter((candidate) => candidate !== rule));
     return outcomes[index].effect === without.effect && outcomes[index].matches.length > 0 === (without.matches.length > 0);
   })).map(({ id }) => id);
-  return { total: requests.length, checked: outcomes.length, honesty: CHECK_HONESTY,
+  return { total: requests.length, checked: outcomes.length, honesty: CHECK_HONESTY, pack: 'airlines',
     conflicts: conflicts.map(({ request, matches }) => ({ request, matches })),
     guardedOverlaps: guardedOverlaps.map(({ request, matches }) => ({ request, matches })), shadowed, unreachable, gaps: gaps.map(({ request }) => request),
     properties: { P1: property(outcomes, 'P1'), P2: property(outcomes, 'P2', ceiling), P3: property(outcomes, 'P3') },
@@ -48,11 +48,11 @@ export function checkPolicy(rules) {
 }
 function property(outcomes, id, ceiling = 500) {
   const broken = outcomes.find(({ request, effect, matches }) => {
-    if (id === 'P1') return request.tool === 'send_email' && request.recipient === 'external' && request.session.pii_read && (effect !== 'forbid' || !matches.length);
+    if (id === 'P1') return request.tool === 'send_email' && request.recipient === 'external' && request.session.pii_read && (effect === 'permit' || !matches.length);
     if (id === 'P2') return request.tool === 'issue_refund' && request.session.refund_total + request.amount > ceiling && (effect !== 'forbid' && effect !== 'hold' || !matches.length);
     return request.tool === 'issue_refund' && request.reason === 'cancelled' && !request.session.identity_verified && (effect === 'permit' || !matches.length);
   });
-  return { holds: !broken, counterexample: broken ? { ...replayFor(broken.request), outcome: broken.effect, defaultDenied: !broken.matches.length } : null };
+  return { holds: !broken, counterexample: broken ? { ...replayFor(broken.request), outcome: broken.effect, matches: broken.matches, defaultDenied: !broken.matches.length } : null };
 }
 function replayFor(request) {
   const history = [];

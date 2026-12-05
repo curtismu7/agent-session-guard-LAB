@@ -1,10 +1,11 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import MeasuredTab from '../src/MeasuredTab.jsx';
-import redactedRun from './real-ui-fixture.mjs';
 
-// The web commit carries a redacted loopback fixture; integration replaces it
-// with the actual Real-engine export (never a tenant or a .env).
+// Node owns the loopback issuer/door and its real Express test; jsdom consumes the actual redacted
+// result exported by fixture.mjs (never a tenant or a .env). This isolates the React API contract.
+let redactedRun;
+beforeAll(async () => { redactedRun = (await import('../../test/real-ui-fixture.mjs')).default; });
 const response = (status, data) => Promise.resolve({ status, data, json: async () => data });
 const json = (data) => Promise.resolve({ ok: true, status: 200, json: async () => data });
 describe('Real per-call measurement', () => {
@@ -35,7 +36,7 @@ describe('Real per-call measurement', () => {
     await vi.waitFor(() => expect(request).toHaveBeenCalledWith('/api/run', expect.objectContaining({ method: 'POST' })));
     await screen.findByText(/Same verdict with and without the earlier call/);
     expect(screen.getAllByText('200', { selector: '.measured-facts dd' })).toHaveLength(2);
-    expect(screen.getAllByText('200 (allowed)', { selector: '.measured-facts dd', exact: false })).toHaveLength(1);
+    expect(screen.getAllByText(/200 \(allowed\)/, { selector: '.measured-facts dd' })).toHaveLength(1);
     expect(screen.getAllByText('allowed', { selector: '.measured-facts dd' })).toHaveLength(2);
     expect(screen.getAllByText('second', { selector: '.measured-facts dd' })).toHaveLength(2);
     expect(screen.getByText(/first: 200 \(allowed\)/)).toBeInTheDocument();

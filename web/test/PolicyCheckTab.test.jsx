@@ -10,13 +10,15 @@ describe('policy check response ownership', () => {
   it('loads a rules revision and sends it with a subsequent whole-policy edit', async () => {
     const changed = structuredClone(sets);
     const request = vi.spyOn(globalThis, 'fetch').mockImplementation((path, options = {}) => json(options.method === 'PUT'
-      ? { selectedSet: 'draft', sets: changed, revision: 2 }
+      ? { selectedSet: 'draft', sets: changed, revision: 2, sessionRevision: 4 }
       : { selectedSet: 'draft', sets, revision: 7 }));
-    render(<PolicyCheckTab />);
+    const onSessionRevision = vi.fn();
+    render(<PolicyCheckTab onSessionRevision={onSessionRevision} />);
     const input = await screen.findByLabelText('Session refund threshold ($0–$500)');
     fireEvent.change(input, { target: { value: '400' } });
     fireEvent.click(screen.getByRole('button', { name: 'Apply threshold' }));
     await vi.waitFor(() => expect(request).toHaveBeenCalledWith('/api/rules', expect.objectContaining({ method: 'PUT', body: JSON.stringify({ rules: changed, revision: 7 }) })));
+    await vi.waitFor(() => expect(onSessionRevision).toHaveBeenCalledWith(4));
   });
 
   it('shows revision conflicts instead of treating a late old write as success', async () => {

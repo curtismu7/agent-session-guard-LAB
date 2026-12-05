@@ -26,15 +26,15 @@ export function planPrompt(raw, pack = DEFAULT_PACK) {
   else if (/verify/.test(text)) calls = [{ tool: 'verify_identity', args: {} }];
   return { calls, question: calls.length ? null : 'Would you like an itinerary or profile lookup, identity verification, a refund, or an email?' };
 }
-export function runPlannedCalls({ evaluator, calls, facts = {}, pack = DEFAULT_PACK, approved = false, rules }) {
+export function runPlannedCalls({ evaluator, calls, facts = {}, pack = DEFAULT_PACK, approved = false, rules, id = randomUUID() }) {
   const before = { pii_read: false, identity_verified: false, refund_total: 0, external_sends: 0, ...facts };
-  const runId = randomUUID();
+  const runId = id;
   let current = { ...before };
   const records = [];
   for (const [index, call] of calls.entries()) {
     const at = new Date().toISOString();
     const recipient = call.tool === 'send_email' ? recipientKind(pack, call.args.to) : 'none';
-    const decision = evaluate(evaluator, { ...call, recipient, callerRole: 'member' }, current, pack, rules);
+    const decision = evaluate(evaluator, { ...call, recipient }, current, pack, rules);
     const held = decision.effect === 'hold' && !approved;
     const allowed = decision.effect === 'permit' || (decision.effect === 'hold' && approved);
     const request = { method: 'POST', url: '/mock-mcp/tools/call', body: { tool: call.tool, arguments: { ...call.args, ...(call.tool === 'send_email' ? { recipientKind: recipient } : {}) } } };
@@ -51,7 +51,7 @@ export function runPlannedCalls({ evaluator, calls, facts = {}, pack = DEFAULT_P
     if (!allowed) break;
     current = applyAllowedCall(current, call, { effect: 'permit' }, pack);
   }
-  return { id: runId, mock: true, evaluator, calls: records, hops: records, session: current, awaitingApproval: records.some((hop) => hop.verdict === 'held'), reply: replyOf(records, evaluator) };
+  return { id: runId, mock: true, evaluator, calls: records, hops: records, session: current, factsBefore: { ...before }, awaitingApproval: records.some((hop) => hop.verdict === 'held'), reply: replyOf(records, evaluator), plannedCalls: calls.map((call) => ({ tool: call.tool, args: { ...call.args } })) };
 }
 const hopId = (runId, index) => `${runId}:${index}`;
 function titleOf(tool) { return { get_itinerary: 'Read the itinerary', get_member_profile: 'Read the profile', verify_identity: 'Verify the person', issue_refund: 'Issue the refund', send_email: 'Send the email' }[tool]; }

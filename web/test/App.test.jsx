@@ -43,9 +43,9 @@ describe('application shell and policy check', () => {
     const requests = [];
     vi.spyOn(globalThis, 'fetch').mockImplementation((path, options = {}) => {
       const body = JSON.parse(options.body || '{}'); requests.push([path, body]);
-      if (path === '/api/mode') { revision += 1; return Promise.resolve({ ok: true, json: async () => ({ source: 'mock' }) }); }
-      if (path === '/api/session/new' || path === '/api/reset') { revision += 1; return Promise.resolve({ ok: true, json: async () => ({ session: { pii_read: false, identity_verified: false, refund_total: 0, external_sends: 0 } }) }); }
-      if (path === '/api/chat') return Promise.resolve({ ok: true, json: async () => ({ madeCall: false, question: 'Done', run: { id: 'r', hops: [] } }) });
+      if (path === '/api/mode') { revision += 1; return Promise.resolve({ ok: true, json: async () => ({ source: 'mock', sessionRevision: revision }) }); }
+      if (path === '/api/session/new' || path === '/api/reset') { revision += 1; return Promise.resolve({ ok: true, json: async () => ({ session: { pii_read: false, identity_verified: false, refund_total: 0, external_sends: 0 }, sessionRevision: revision }) }); }
+      if (path === '/api/chat') { revision = body.sessionRevision; return Promise.resolve({ ok: true, json: async () => ({ madeCall: false, question: 'Done', run: { id: 'r', hops: [] }, sessionRevision: revision }) }); }
       return Promise.resolve({ ok: true, json: async () => path === '/api/info' ? { ...info, source: 'real', realAvailable: true, sessionRevision: 0 } : path.startsWith('/api/run-observability') ? { record: null } : {} });
     });
     localStorage.setItem('asg-mode-seen-mock', '1');
@@ -58,10 +58,44 @@ describe('application shell and policy check', () => {
     fireEvent.change(screen.getByTestId('composer-input'), { target: { value: 'unknown request' } });
     fireEvent.click(screen.getByTestId('composer-send'));
     await vi.waitFor(() => expect(requests.filter(([path]) => path === '/api/chat')).toHaveLength(1));
-    // The core API at this commit does not expose integer revisions yet.
-    expect(requests.find(([path]) => path === '/api/chat')[1].sessionRevision).toBe(0);
+    expect(requests.find(([path]) => path === '/api/chat')[1].sessionRevision).toBe(revision);
     expect(requests.filter(([path]) => path === '/api/mode')).toHaveLength(1);
+    expect(revision).toBe(1);
   });
+  it('does not let an unmounted Agent restore an older revision after a policy edit', async () => {
+    let finishSession;
+    let seenRevision;
+    const requests = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation((path, options = {}) => {
+      const body = JSON.parse(options.body || '{}');
+      requests.push([path, body]);
+      if (path === '/api/session/new') return new Promise((resolve) => { finishSession = resolve; seenRevision = body.sessionRevision; });
+      if (path === '/api/rules' && options.method === 'PUT') return Promise.resolve({ ok: true, json: async () => ({ selectedSet: 'fixed', sets, revision: 2, sessionRevision: 6 }) });
+      if (path === '/api/chat') {
+        expect(body.sessionRevision).toBe(6);
+        return Promise.resolve({ ok: true, json: async () => ({ madeCall: false, question: 'Done', run: { id: 'current', hops: [] }, sessionRevision: 6 }) });
+      }
+      return Promise.resolve({ ok: true, json: async () => path === '/api/info' ? { ...info, sessionRevision: 0 } : path === '/api/rules' ? { selectedSet: 'draft', sets, revision: 1, sessionRevision: 0 } : path.startsWith('/api/run-observability') ? { record: null } : {} });
+    });
+    localStorage.setItem('asg-mode-seen-mock', '1');
+    render(<App />);
+    const newButton = await screen.findByRole('button', { name: 'New session', exact: true });
+    fireEvent.click(newButton);
+    await vi.waitFor(() => expect(finishSession).toBeTypeOf('function'));
+    fireEvent.click(screen.getByRole('link', { name: 'Policy check', exact: true }));
+    const fixed = await screen.findByRole('button', { name: 'Fixed — clean set', exact: true });
+    await waitFor(() => expect(fixed).toBeEnabled());
+    fireEvent.click(fixed);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Fixed — clean set', exact: true })).toHaveAttribute('aria-pressed', 'true'));
+    finishSession({ ok: true, json: async () => ({ sessionRevision: seenRevision ?? 2, session: { pii_read: false, identity_verified: false, refund_total: 0, external_sends: 0 } }) });
+    fireEvent.click(screen.getByRole('link', { name: 'Agent chat', exact: true }));
+    const input = await screen.findByTestId('composer-input');
+    fireEvent.change(input, { target: { value: 'unknown request' } });
+    fireEvent.click(screen.getByTestId('composer-send'));
+    await waitFor(() => expect(requests.filter(([path]) => path === '/api/chat')).toHaveLength(1));
+    expect(requests.find(([path]) => path === '/api/chat')[1].sessionRevision).toBe(6);
+  });
+
   it('closes the shared phone sheet when Story switches sections', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation((path) => Promise.resolve({ ok: true, json: async () => path === '/api/info' ? info : path === '/api/rules' ? { selectedSet: 'draft', sets } : {} }));
     localStorage.setItem('asg-mode-seen-mock', '1');

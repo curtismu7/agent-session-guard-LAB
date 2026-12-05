@@ -5,7 +5,7 @@
   "type": "module",
   "description": "Per-call and session-aware agent authorization, with an exhaustive finite-model policy check (Demo tier)",
   "scripts": {
-    "start": "node server/src/index.js",
+    "start": "node --env-file-if-exists=.env server/src/index.js",
     "dev": "vite",
     "build": "vite build",
     "test": "npm run test:server && npm run test:web",

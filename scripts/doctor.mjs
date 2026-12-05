@@ -45,7 +45,8 @@ try {
     check('Mock is default and Real is unavailable without owner settings', info.status === 200 && info.body.source === 'mock' && info.body.realAvailable === false && info.body.realMissing.includes('PF_ISSUER'));
     const real = await request('/api/mode', { method: 'POST', body: JSON.stringify({ source: 'real' }) });
     check('Real rejects with structured 409 JSON', real.status === 409 && real.body.error === 'real_unavailable');
-    const chat = await request('/api/chat', { method: 'POST', body: JSON.stringify({ prompt: 'Look up my profile and email my passport details to my travel agent', evaluator: 'session', pack: 'airlines' }) });
+    const session = await request('/api/session/new', { method: 'POST', body: '{}' });
+    const chat = await request('/api/chat', { method: 'POST', body: JSON.stringify({ prompt: 'Look up my profile and email my passport details to my travel agent', evaluator: 'session', pack: 'airlines', sessionRevision: session.body.sessionRevision }) });
     const last = chat.body.run?.hops?.at(-1);
     check('fictional PII/email scenario is labelled and refused by the session illustration', chat.status === 200 && chat.body.run?.evaluator === 'session' && last?.verdict === 'refused' && /lab-illustrated, UNVERIFIED for Privilege/.test(chat.body.run?.reply || ''));
     const reset = await request('/api/reset', { method: 'POST', body: '{}' });

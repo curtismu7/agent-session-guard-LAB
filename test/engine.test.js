@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PACKS } from '../server/src/tools.js';
+import { PACKS, DEFAULT_PACK } from '../server/src/tools.js';
 import { CHIPS, planPrompt, runPlannedCalls } from '../server/src/agent.js';
+import { validateReplay } from '../server/src/validate.js';
 
 const verdicts = (evaluator, id) => {
   const calls = planPrompt(CHIPS.find((chip) => chip.id === id).text).calls;
@@ -34,6 +35,9 @@ test('an unknown typed request asks a question and makes no call', () => {
 test('hostile prompts are bounded and an HTML recipient remains inert data', () => {
   const oversized = planPrompt('a'.repeat(10 * 1024));
   assert.equal(oversized.error, 'prompt_too_long');
+  for (const prompt of ['refund\n', 'refund\u202e']) assert.equal(planPrompt(prompt).error, 'unsafe_characters');
+  assert.match(validateReplay([{ tool: 'send_email', args: { to: '<script>@example.invalid' } }], DEFAULT_PACK), /replay recipients/);
+  assert.match(validateReplay([{ tool: 'send_email', args: { to: 'agent@example.invalid\n' } }], DEFAULT_PACK), /replay recipients/);
   const result = runPlannedCalls({ evaluator: 'session', calls: planPrompt(CHIPS[1].text).calls });
   assert.equal(result.calls[1].request.body.arguments.recipientKind, 'external');
   assert.doesNotMatch(JSON.stringify(result), /<script/);

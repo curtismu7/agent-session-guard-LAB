@@ -41,10 +41,17 @@ export const RULE_SETS = {
   fixed: { id: 'fixed', label: 'Fixed', rules: [...base, ...refunds, ...session] },
 };
 export function evaluate(evaluator, call, facts = {}, pack, rules = RULE_SETS.fixed.rules) {
-  return evaluateRules(evaluator, { ...call, recipient: call.recipient, amount: call.args?.amount ?? 0, reason: call.args?.reason, session: facts, callerRole: 'member' }, rules.filter((rule) => rule.enabled !== false));
+  return evaluateRules(evaluator, { ...call, recipient: call.recipient, amount: call.amount ?? call.args?.amount ?? 0, reason: call.reason ?? call.args?.reason, session: facts, callerRole: call.callerRole || 'member' }, rules);
 }
 export function evaluateRules(evaluator, request, rules) {
-  const candidates = evaluator === 'session' ? rules : base.concat(refunds, [{ id: 'per-call-cancelled', effect: 'permit', tool: 'issue_refund', when: { reason: 'cancelled', amountMax: CEILING } }]);
+  const sessionAware = new Set(['p2-session-refund', 'p3-cancelled-unverified']);
+  // Honor the active edited set in both evaluators. Per call deliberately drops
+  // the two session-context rules; its known cancelled-flight permit replaces P3.
+  const candidates = rules
+    .filter((rule) => rule.enabled !== false && (evaluator === 'session' || !sessionAware.has(rule.id)))
+    .map((rule) => evaluator === 'per_call' && rule.id === 'p3-cancelled-verified'
+      ? { id: 'per-call-cancelled', effect: 'permit', tool: 'issue_refund', when: { reason: 'cancelled', amountMax: CEILING } }
+      : rule);
   const matching = candidates.filter((rule) => matches(rule, evaluator === 'session' ? request : { ...request, session: {} }));
   const precedence = { forbid: 3, hold: 2, permit: 1 };
   matching.sort((a, b) => precedence[b.effect] - precedence[a.effect]);

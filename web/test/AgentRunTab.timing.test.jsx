@@ -35,6 +35,27 @@ describe('human approval timing', () => {
     rerender(<AgentRunTab {...props} />);
     expect(await screen.findByTestId('beat')).toBeInTheDocument();
   });
+  it('does not restore a held chat or revision after a failed New session', async () => {
+    let finishChat;
+    let finishSession;
+    const onSessionRevision = vi.fn();
+    vi.spyOn(globalThis, 'fetch').mockImplementation((path, options) => {
+      if (path === '/api/chat' && !JSON.parse(options?.body || '{}').approve) return new Promise((resolve) => { finishChat = resolve; });
+      if (path === '/api/session/new') return new Promise((resolve) => { finishSession = resolve; });
+      return Promise.resolve({ ok: true, json: async () => ({ record: null }) });
+    });
+    render(<AgentRunTab pack="airlines" evaluator="session" onSessionRevision={onSessionRevision} prompts={['Refund twice']} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Refund twice' }));
+    fireEvent.click(screen.getByRole('button', { name: 'New session', exact: true }));
+    finishSession({ ok: false, status: 503, json: async () => ({ message: 'Session unavailable', sessionRevision: 9 }) });
+    expect(await screen.findByRole('alert')).toHaveTextContent('Session unavailable');
+    finishChat(heldResponse);
+    await waitFor(() => expect(screen.queryByTestId('beat')).not.toBeInTheDocument());
+    expect(screen.queryByText('Approval needed.')).not.toBeInTheDocument();
+    expect(onSessionRevision).not.toHaveBeenCalled();
+    expect(screen.getByTestId('composer-send')).toBeEnabled();
+  });
+
   for (const cancellation of ['New session', 'Reset']) {
     it(`does not show a late no_hold error after ${cancellation} cancels approval`, async () => {
       let finish;
@@ -44,8 +65,7 @@ describe('human approval timing', () => {
         if (path.startsWith('/api/run-observability')) return Promise.resolve({ ok: true, json: async () => ({ record: null }) });
         return Promise.resolve(heldResponse);
       });
-      // Adjacent DOM can overlap this card in jsdom; the real-browser fixture covers the click.
-      screen.getByTestId('beat-approve').click();
+      fireEvent.click(screen.getByTestId('beat-approve'));
       await vi.waitFor(() => expect(finish).toBeTypeOf('function'));
       if (cancellation === 'New session') fireEvent.click(screen.getByRole('button', { name: 'New session', exact: true }));
       else rerender(<AgentRunTab {...props} resetKey={1} />);

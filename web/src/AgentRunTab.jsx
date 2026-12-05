@@ -30,21 +30,26 @@ export default function AgentRunTab({ pack = 'airlines', evaluator = 'per_call',
   const cleared = useRef(resetKey);
   const evaluatorRef = useRef(evaluator);
   const sessionGeneration = useRef(0);
+  // Invalidate during render on Reset, so a pending callback cannot publish
+  // before the reset effect runs. Unmount invalidates any other navigation.
+  const renderedReset = useRef(resetKey);
+  if (renderedReset.current !== resetKey) { renderedReset.current = resetKey; sessionGeneration.current += 1; }
+  useEffect(() => () => { sessionGeneration.current += 1; }, []);
   const revision = useRef(sessionRevision);
   const [observabilityRevision, setObservabilityRevision] = useState(0);
-  const updateRevision = (response) => {
-    // Integration adds integer revisions; the web-only core API omits them.
+  const updateRevision = (response, generation = sessionGeneration.current) => {
+    if (generation !== sessionGeneration.current) return;
+    if (!response.ok) return;
     if (Number.isInteger(response.data?.sessionRevision)) revision.current = response.data.sessionRevision;
-    else if (response.data?.sessionRevision === undefined) revision.current = 0;
     onSessionRevision?.(revision.current);
   };
   useEffect(() => { revision.current = sessionRevision; }, [sessionRevision]);
   const run = turns.at(-1)?.run || { id: '', hops: [] };
   const hops = useMemo(() => numbered(run.hops), [run]);
-  const live = useRevealedHops({ hops, runKey: run.id });
+  const live = useRevealedHops({ hops, runKey: run.id, resetKey });
   useEffect(() => {
     if (cleared.current === resetKey) return;
-    cleared.current = resetKey; sessionGeneration.current += 1; setTurns([]); setSession(null); setApproval(null); setSelected(null); setBusy(false); setError(null); setPanelRunId(''); onRun?.([]); history.current = [];
+    cleared.current = resetKey; setTurns([]); setSession(null); setApproval(null); setSelected(null); setBusy(false); setError(null); setPanelRunId(''); onRun?.([]); history.current = [];
   }, [resetKey]);
   useEffect(() => {
     evaluatorRef.current = evaluator;
@@ -67,7 +72,7 @@ export default function AgentRunTab({ pack = 'airlines', evaluator = 'per_call',
         ...(replay.counterexampleOutcome ? { counterexampleOutcome: replay.counterexampleOutcome, counterexampleMatches: replay.counterexampleMatches, defaultDenied: replay.defaultDenied } : {}),
         ...(replay.mutation ? { mutation: replay.mutation } : {}),
       });
-      updateRevision(r);
+      updateRevision(r, generation);
       if (generation !== sessionGeneration.current) { window.dispatchEvent(new CustomEvent('asg:run-end', { detail: { ok: false } })); return; }
       if (!r.ok) { setError(r.data.message); setBusy(false); window.dispatchEvent(new CustomEvent('asg:run-end', { detail: { ok: false } })); onReplayDone?.(); return; }
       const prompt = `Replay the ${replay.property || 'policy'} counterexample`;
@@ -87,7 +92,7 @@ export default function AgentRunTab({ pack = 'airlines', evaluator = 'per_call',
     setTurns((old) => [...old, { id, you: prompt, working: true, steps: [] }]);
     window.dispatchEvent(new Event('asg:run-start'));
     const result = await post('/api/chat', { prompt, pack, evaluator, sessionRevision: revision.current });
-    updateRevision(result);
+    updateRevision(result, generation);
     if (generation === sessionGeneration.current) {
       if (!result.ok) setTurns((old) => old.map((turn) => turn.id === id ? { ...turn, working: false, text: result.data.message, outcome: 'ERROR', run: { id, hops: [] } } : turn));
       else {
@@ -102,7 +107,7 @@ export default function AgentRunTab({ pack = 'airlines', evaluator = 'per_call',
   const approve = async () => {
     const generation = sessionGeneration.current;
     const result = await post('/api/chat', { approve: true, evaluator: evaluatorRef.current, holdId: run.id, sessionRevision: revision.current });
-    updateRevision(result);
+    updateRevision(result, generation);
     if (generation !== sessionGeneration.current) return false;
     if (!result.ok) throw new Error(result.data.message);
     const next = { ...result.data.run, hops: numbered(result.data.run.hops) };
@@ -119,7 +124,7 @@ export default function AgentRunTab({ pack = 'airlines', evaluator = 'per_call',
     setTurns([]); setSession(null); setApproval(null); setSelected(null); setBusy(false); setError(null); setPanelRunId(''); onRun?.([]); history.current = [];
     const generation = sessionGeneration.current;
     const result = await post('/api/session/new');
-    updateRevision(result);
+    updateRevision(result, generation);
     if (generation !== sessionGeneration.current) return false;
     if (!result.ok) { setError(result.data.message); return false; }
     setSession(result.data.session);

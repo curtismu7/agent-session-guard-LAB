@@ -6,7 +6,7 @@ function Conditions({ when = {} }) { return <code>{Object.entries(when).map(([ke
 function RuleSet({ id, data, selected, onSelect, onToggle }) {
   return <section className="rule-group"><h3>{data.label}</h3>{data.rules.map((rule, index) => <article className={`rule-card ${rule.enabled === false ? 'rule-off' : ''}`} key={`${rule.id}-${index}`}><label><input type="checkbox" checked={rule.enabled !== false} onChange={() => onToggle(id, index)} /><strong>{rule.id}</strong></label><span className="chip" data-tone={rule.effect === 'permit' ? 'ok' : rule.effect === 'hold' ? 'wait' : 'deny'}>{rule.effect}</span><p>{rule.tool}</p><Conditions when={rule.when} />{selected && <button type="button" className="quiet" onClick={() => onToggle(id, index)}>Switch {rule.enabled === false ? 'on' : 'off'}</button>}</article>)}</section>;
 }
-export default function PolicyCheckTab({ onReplay, resetKey = 0 }) {
+export default function PolicyCheckTab({ onReplay, resetKey = 0, onSessionRevision }) {
   const [catalog, setCatalog] = useState(null);
   const [revision, setRevision] = useState(null);
   const catalogRef = useRef(null); catalogRef.current = catalog;
@@ -18,9 +18,9 @@ export default function PolicyCheckTab({ onReplay, resetKey = 0 }) {
   const [busy, setBusy] = useState(false);
   const generation = useRef(0);
   const invalidate = () => { generation.current += 1; setBusy(false); setResult(null); return generation.current; };
-  const load = async (keepNotice = false) => { const current = invalidate(); const r = await get('/api/rules'); if (current !== generation.current) return; if (r.ok) { setCatalog(r.data.sets); setRevision(r.data.revision); setSelected(r.data.selectedSet); setResult(null); if (!keepNotice) setError(''); } else { setResult(null); setError(r.data.message); } };
+  const load = async (keepNotice = false) => { const current = invalidate(); const r = await get('/api/rules'); if (current !== generation.current) return; if (r.ok) { setCatalog(r.data.sets); setRevision(r.data.revision); setSelected(r.data.selectedSet); setResult(null); onSessionRevision?.(r.data.sessionRevision); if (!keepNotice) setError(''); } else { setResult(null); setError(r.data.message); } };
   useEffect(() => { load(); return () => { generation.current += 1; }; }, [resetKey]);
-  const select = async (id) => { setError(''); if (catalogRef.current !== catalog || revisionRef.current !== revision) { setError('Review the current policy before another edit.'); return; } const current = invalidate(); const r = await put('/api/rules', { selectedSet: id, revision: revisionRef.current }); if (current !== generation.current) return; if (r.ok) { setCatalog(r.data.sets); setRevision(r.data.revision); setSelected(id); setResult(null); } else setError(r.data.message); if (!r.ok && r.data.error === 'stale_rules') load(true); };
+  const select = async (id) => { setError(''); if (catalogRef.current !== catalog || revisionRef.current !== revision) { setError('Review the current policy before another edit.'); return; } const current = invalidate(); const r = await put('/api/rules', { selectedSet: id, revision: revisionRef.current }); if (current !== generation.current) return; if (r.ok) { setCatalog(r.data.sets); setRevision(r.data.revision); setSelected(id); setResult(null); onSessionRevision?.(r.data.sessionRevision); } else setError(r.data.message); if (!r.ok && r.data.error === 'stale_rules') load(true); };
   const toggle = async (id, index) => {
     setError('');
     if (catalogRef.current !== catalog || revisionRef.current !== revision) { setError('Review the current policy before another edit.'); return; }
@@ -28,7 +28,7 @@ export default function PolicyCheckTab({ onReplay, resetKey = 0 }) {
     const next = structuredClone(catalog); const rule = next[id].rules[index]; rule.enabled = rule.enabled === false;
     const r = await put('/api/rules', { rules: next, revision: revisionRef.current });
     if (current !== generation.current) return;
-    if (r.ok) { setCatalog(r.data.sets); setRevision(r.data.revision); setResult(null); } else setError(r.data.message);
+    if (r.ok) { setCatalog(r.data.sets); setRevision(r.data.revision); setResult(null); onSessionRevision?.(r.data.sessionRevision); } else setError(r.data.message);
     if (!r.ok && r.data.error === 'stale_rules') load(true);
   };
   const check = async () => {
@@ -48,7 +48,7 @@ export default function PolicyCheckTab({ onReplay, resetKey = 0 }) {
     for (const set of Object.values(next)) for (const rule of set.rules) if (rule.id === 'p2-session-refund') rule.when['session.refund_total_above'] = Number(threshold);
     const r = await put('/api/rules', { rules: next, revision: revisionRef.current });
     if (current !== generation.current) return;
-    if (r.ok) { setCatalog(r.data.sets); setRevision(r.data.revision); setResult(null); } else setError(r.data.message);
+    if (r.ok) { setCatalog(r.data.sets); setRevision(r.data.revision); setResult(null); onSessionRevision?.(r.data.sessionRevision); } else setError(r.data.message);
     if (!r.ok && r.data.error === 'stale_rules') load(true);
   };
   return <section className="page-section" aria-labelledby="policy-title"><div className="section-intro"><p className="kicker">The lab’s own small rule language — not Cedar</p><h2 id="policy-title">Check the whole declared model</h2><p>Inspect one seeded rule set, switch individual rules off, or adjust the session-refund threshold. The checker enumerates feasible requests from every declared dimension; it never claims formal automated reasoning.</p></div>

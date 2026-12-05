@@ -44,6 +44,42 @@ test('removing the P1 rule gives a counterexample whose replay allows external e
   assert.equal(replay.session.external_sends, 1);
 });
 
+test('P1 requires an actually permitted external email, not a hold', () => {
+  const rules = RULE_SETS.fixed.rules.map((rule) => rule.id === 'p1-external-pii' ? { ...rule, effect: 'hold' } : rule);
+  const result = checkPolicy(rules);
+  assert.equal(result.properties.P1.holds, true);
+  const request = enumerateRequests().find((candidate) => candidate.tool === 'send_email' && candidate.recipient === 'external' && candidate.session.pii_read);
+  const example = { ...request, args: { to: 'agent@travel.example' } };
+  const replay = runPlannedCalls({ evaluator: 'session', calls: [{ tool: 'get_member_profile', args: {} }, { tool: 'send_email', args: example.args }], rules });
+  assert.equal(replay.hops.at(-1).verdict, 'held');
+});
+
+test('Draft execution matches the session policy checked for its conflict and gap', () => {
+  const conflict = checkPolicy(RULE_SETS.draft.rules).conflicts[0].request;
+  const gap = checkPolicy(RULE_SETS.draft.rules).gaps[0];
+  for (const request of [conflict, gap]) {
+    const run = runPlannedCalls({ evaluator: 'session', calls: [request], facts: request.session, rules: RULE_SETS.draft.rules });
+    assert.equal(run.hops.at(-1).verdict, 'refused', request.tool);
+  }
+});
+
+test('per-call execution honors operator edits without inheriting session-only holds', () => {
+  const calls = [{ tool: 'send_email', args: { to: 'someone@travel.example' } }];
+  const refused = runPlannedCalls({ evaluator: 'per_call', calls, facts: {}, rules: RULE_SETS.fixed.rules.filter((rule) => rule.id !== 'email-external') });
+  assert.equal(refused.hops.at(-1).verdict, 'refused');
+  const permit = runPlannedCalls({ evaluator: 'per_call', calls, facts: {}, rules: RULE_SETS.fixed.rules.concat({ id: 'operator-external', effect: 'permit', tool: 'send_email', when: { recipient: 'external' } }) });
+  assert.equal(permit.hops.at(-1).verdict, 'allowed');
+  const hold = runPlannedCalls({ evaluator: 'per_call', calls: [{ tool: 'issue_refund', args: { amount: 300, reason: 'ordinary' } }], facts: { refund_total: 400 }, rules: RULE_SETS.fixed.rules });
+  assert.equal(hold.hops.at(-1).verdict, 'allowed');
+});
+
+test('per-call execution honors a disabled cancelled-refund permit', () => {
+  const rules = RULE_SETS.fixed.rules.map((rule) => rule.id === 'p3-cancelled-verified' ? { ...rule, enabled: false } : rule);
+  const calls = [{ tool: 'issue_refund', args: { amount: 300, reason: 'cancelled' } }];
+  const run = runPlannedCalls({ evaluator: 'per_call', calls, facts: {}, rules });
+  assert.equal(run.hops.at(-1).verdict, 'refused');
+});
+
 test('switching off every rule reports every request as a gap and all properties violated', () => {
   for (const rules of [[], RULE_SETS.fixed.rules.map((rule) => ({ ...rule, enabled: false }))]) {
     const result = checkPolicy(rules);
