@@ -7,7 +7,7 @@
     "id": "agent-session-guard-lab",
     "name": "Agent session guard",
     "catalog": "D154",
-    "baseUrl": "http://127.0.0.1:7845",
+    "baseUrl": "https://local.ping-devops.com:8443/agent-session-guard",
     "doctor": "/api/health",
     "tags": [
       "pingone-privilege",

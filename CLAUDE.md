@@ -9,5 +9,4 @@ Demo-tier local standalone. Per-call versus session-aware scripted-agent decisio
 - One session per workspace header `X-Workspace-Id`. No LLM; the agent is a bounded keyword planner.
 - Never edit vendored files; re-vendor from the canonical and regenerate the pin. Canonical shared source commit is in README.md.
 - Loopback bind 7845 only; Host check, same-origin JSON writes, bounded inert inputs, netguard enabled in Mock. Only `.example`/`.invalid` domains.
-- No new GitHub repo/push/PR for this lab, no shelf/proxy/submodule/release until owner approval. A separate diagram-studio draft PR is authorized.
-- Browser proof uses direct `http://127.0.0.1:7845/`; the proxy route is explicitly parked. Add the UI status row at first browser run.
+- Shipped: public repo, shelf card, proxy route `https://local.ping-devops.com:8443/agent-session-guard/`, submodule pin, tag v0.1.0. Browser proofs use the proxy URL; direct loopback is the fallback. Keep the UI status row current.

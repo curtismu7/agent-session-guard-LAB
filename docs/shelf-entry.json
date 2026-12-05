@@ -7,7 +7,7 @@
   "catalogId": "D154",
   "healthPath": "/api/health",
   "composeFile": "docker-compose.yml",
-  "url": "http://localhost:7845",
+  "url": "https://local.ping-devops.com:8443/agent-session-guard/",
   "tags": [
     "pingone-privilege",
     "agent-identity",

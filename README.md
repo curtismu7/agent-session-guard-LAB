@@ -7,7 +7,7 @@ Structure copied from cedar-in-privilege-LAB and hitl-mfa-lab-LAB; scenario cont
 ## Run and test
 
 - Node 26: `npm ci && npm test` (server and web suites)
-- Local app: `npm start` → `http://127.0.0.1:7845/`
+- Local app: `npm start` → `https://local.ping-devops.com:8443/agent-session-guard/` (lab-proxy; direct loopback `http://127.0.0.1:7845/` also answers)
 - Build: `npm run build`
 - Preflight: `npm run doctor`
 - Reset: `npm run reset`
