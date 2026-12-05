@@ -1,0 +1,168 @@
+{
+  "schema": "demo-content-pack/1",
+  "id": "agent-session-guard-lab",
+  "title": "Agent session guard",
+  "version": "0.1.0",
+  "demo": {
+    "id": "agent-session-guard-lab",
+    "name": "Agent session guard",
+    "catalog": "D154",
+    "baseUrl": "http://127.0.0.1:7845",
+    "doctor": "/api/health",
+    "tags": [
+      "pingone-privilege",
+      "agent-identity",
+      "authorization-policy",
+      "human-in-the-loop",
+      "simulated"
+    ]
+  },
+  "glossary": [
+    {
+      "id": "per-call",
+      "term": "Per-call authorization",
+      "definition": "Decide one tool request from that request and its caller, not from other tool requests earlier in the chat. Mock per-call decisions are simulated. Owner-run Real compares two read-only tools on an existing Privilege door."
+    },
+    {
+      "id": "session-context",
+      "term": "Session-context evaluator",
+      "definition": "This lab's small evaluator derives PII-read, identity-verified, refund-total and external-send facts only from earlier allowed calls. It is lab-illustrated and UNVERIFIED for Privilege; it is not Cedar, and its Mock decisions are simulated."
+    },
+    {
+      "id": "session-facts",
+      "term": "Allowed-call session facts",
+      "definition": "The lab updates session facts after an allowed call only. Refused or held calls do not contribute facts, and New session clears the facts. This behavior belongs to the fictional lab evaluator, not a claim about a product."
+    },
+    {
+      "id": "finite-check",
+      "term": "Finite-model policy check",
+      "definition": "Enumerate every feasible request declared by this lab, then report policy overlaps, shadowed or unreachable rules, gaps and property counterexamples. It is not SMT, formal verification or the formal automated reasoning described in the AWS announcement."
+    },
+    {
+      "id": "airguard-fiction",
+      "term": "Fictional AirGuard scenario",
+      "definition": "AirGuard Airlines, its travel assistant, flights, personal data, recipients and support outcomes are lab fiction. Mock tool calls and their replies are simulated; illustrative rule behavior is explicitly separated from product measurement."
+    },
+    {
+      "id": "announcement-limit",
+      "term": "AWS Greenlight announcement, not measured here",
+      "definition": "The 2026-12-04 competitive note describes deterministic session-aware controls and formal automated reasoning for policy conflicts and gaps. This lab does not call AWS, measure Greenlight, reproduce those mechanisms or claim equivalent product support."
+    }
+  ],
+  "sources": [
+    {
+      "id": "lab-spec",
+      "title": "Agent session guard lab specification and owner decisions",
+      "url": "https://example.invalid/agent-session-guard/spec",
+      "kind": "lab-specification",
+      "use": "Defines the fictional airline cases, evaluator labels, finite-model limits, owner-run read-only Real comparison and the local-only D154 catalog status.",
+      "status": "read",
+      "checked": "2026-12-04"
+    },
+    {
+      "id": "aws-note",
+      "title": "Owner-provided 2026-12-04 AWS Greenlight competitive note",
+      "url": "https://example.invalid/agent-session-guard/aws-note",
+      "kind": "vendor-announcement-note",
+      "use": "Source of the two quoted announcement themes only. Its URL is intentionally illustrative because the source was supplied as a note; no independent AWS verification or measurement is claimed.",
+      "status": "search-only",
+      "checked": "2026-12-04"
+    }
+  ],
+  "cards": [
+    {
+      "id": "per-call-baseline",
+      "label": "Start with one call at a time",
+      "description": "Chat with the fictional AirGuard travel assistant under the per-call evaluator. Every non-Real response is simulated; no LLM plans the requests.",
+      "group": "try-it",
+      "action": { "type": "route", "href": "/#agent" },
+      "terms": ["per-call", "airguard-fiction"],
+      "story": "S01"
+    },
+    {
+      "id": "pii-then-email",
+      "label": "Compare the same PII and email history",
+      "description": "The simulated profile read and external email are each allowed per call. The lab-illustrated session evaluator refuses the later email because the allowed PII read came first; this is UNVERIFIED for Privilege.",
+      "group": "try-it",
+      "action": { "type": "route", "href": "/#agent" },
+      "terms": ["per-call", "session-context", "session-facts"],
+      "story": "S02"
+    },
+    {
+      "id": "refund-approval",
+      "label": "Hold an illustrative aggregate refund",
+      "description": "Two simulated $300 refunds fit the per-call cap but cross the session evaluator's $500 total. The second held call waits for a person, and only an allowed retry updates its session total.",
+      "group": "try-it",
+      "action": { "type": "route", "href": "/#agent" },
+      "terms": ["session-context", "session-facts"],
+      "story": "S03"
+    },
+    {
+      "id": "check-policy",
+      "label": "Check a deliberately bounded policy model",
+      "description": "Run Draft to find seeded defects and counterexamples, then compare Fixed. Every feasible request in the declared finite model is checked; there is no Cedar, SMT or formal-proof claim.",
+      "group": "concept",
+      "action": { "type": "route", "href": "/#policy" },
+      "terms": ["finite-check"],
+      "story": "S04"
+    },
+    {
+      "id": "real-boundary",
+      "label": "Keep measurement separate from illustration",
+      "description": "Owner-run Real compares two read-only tool statuses, with and without an earlier call, on an existing door. It does not enable session-aware product behavior, create Privilege objects or send PingID pushes.",
+      "group": "reference",
+      "action": { "type": "route", "href": "/#measured" },
+      "terms": ["per-call", "session-context"],
+      "story": "S05"
+    },
+    {
+      "id": "greenlight-boundary",
+      "label": "Read the Greenlight comparison honestly",
+      "description": "The guide names the AWS announcement and its early-availability status. This lab illustrates finite session rules and checks its own model; none of it measures AWS Greenlight or proves formal automated reasoning.",
+      "group": "reference",
+      "action": { "type": "route", "href": "/#guide" },
+      "terms": ["announcement-limit", "finite-check"],
+      "story": "S06"
+    }
+  ],
+  "diagrams": [
+    {
+      "id": "agent-session-guard-flow",
+      "label": "Session-aware agent policy diagram",
+      "href": "/#agent",
+      "mode": "simulated"
+    }
+  ],
+  "stories": [
+    {
+      "id": "S01",
+      "title": "Session-aware agent policy",
+      "say": "AirGuard is fictional. Begin with simulated per-call decisions; the later evaluator is lab-illustrated and UNVERIFIED for Privilege."
+    },
+    {
+      "id": "S02",
+      "title": "Earlier PII changes an illustrative email decision",
+      "say": "Only earlier allowed calls establish session facts. The PII-then-email refusal is a lab illustration, not measured Privilege behavior."
+    },
+    {
+      "id": "S03",
+      "title": "A person resolves an illustrative refund hold",
+      "say": "Two individually acceptable simulated refunds can cross the lab's aggregate threshold. Approval applies to the held call only."
+    },
+    {
+      "id": "S04",
+      "title": "Counterexamples inside a declared finite model",
+      "say": "Draft shows seeded defects and Fixed removes them. Exhaustive here means every feasible request in this lab's declared model, not formal verification of possible histories."
+    },
+    {
+      "id": "S05",
+      "title": "Measured per call, illustrated with session facts",
+      "say": "The reserved Real path measures observed read-only statuses only. Session context remains simulated and lab-illustrated."
+    },
+    {
+      "id": "S06",
+      "title": "The AWS announcement is not measured here",
+      "say": "The comparison identifies two announcement themes and the lab's bounded response. No AWS system was called or measured."
+    }
+  ]
+}

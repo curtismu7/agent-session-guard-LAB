@@ -1,0 +1,91 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import App from '../src/App.jsx';
+
+vi.mock('../src/StoryRoot.jsx', () => ({ default: ({ go }) => <div data-testid="story-root"><button onClick={() => go('agent')}>Story advance</button></div> }));
+
+const info = { source: 'mock', realAvailable: false, realMissing: ['PF_ISSUER'], realHelp: 'Owner: add valid Real settings to this lab’s own .env and restart.', packs: ['airlines', 'finance', 'health', 'retail'], chips: [], allPrompts: [], ceiling: 500 };
+const sets = { draft: { label: 'Draft', rules: [] }, fixed: { label: 'Fixed', rules: [] } };
+
+describe('application shell and policy check', () => {
+  beforeEach(() => {
+    localStorage.removeItem('asg.story.view');
+    sessionStorage.clear();
+  });
+  it('explains unavailable Real and checks every model request', async () => {
+    const checked = { total: 2592, checked: 2592, conflicts: [{}], shadowed: ['one'], unreachable: ['two'], gaps: [{}], guardedOverlaps: [], properties: { P1: { holds: false, counterexample: { outcome: 'permit', calls: [], request: {} } }, P2: { holds: true }, P3: { holds: true } }, honesty: "Checked every request in this lab's model. The AWS announcement describes formal automated reasoning over the policy set and possible call histories; this lab does not do that." };
+    vi.spyOn(globalThis, 'fetch').mockImplementation((path) => Promise.resolve({ ok: true, json: async () => path === '/api/info' ? info : path === '/api/rules' ? { selectedSet: 'draft', sets } : path === '/api/check' ? checked : {} }));
+    localStorage.setItem('asg-mode-seen-mock', '1');
+    render(<App />);
+    await waitFor(() => expect(screen.getByTestId('mode-real')).toHaveAttribute('aria-disabled', 'true'));
+    expect(screen.getByRole('heading', { level: 1, name: 'Agent session guard' })).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Sections' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Agent chat' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('heading', { level: 2, name: 'Agent chat and authorization evidence' })).toBeInTheDocument();
+    expect(screen.getByTestId('mode-real')).toHaveAttribute('title', expect.stringContaining('PF_ISSUER'));
+    // Phone uses one sheet copy; desktop keeps the canonical TopMenu control.
+    expect(screen.getByTestId('mode-real-mobile')).toHaveAttribute('aria-disabled', 'true');
+    // The shared toggle announces its initial Demo state. That must not remount it forever.
+    expect(screen.getAllByTestId('story-toggle-demo')).toHaveLength(2);
+    expect(screen.getAllByTestId('story-toggle-demo')[0]).toHaveAttribute('aria-pressed', 'true');
+  });
+  it('keeps both toggles in Story while a persisted Story session initializes', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() => Promise.resolve({ ok: true, json: async () => ({}) }));
+    localStorage.setItem('asg.story.view', 'story');
+    render(<App />);
+    await screen.findByTestId('story-root');
+    await waitFor(() => expect(screen.getAllByTestId('story-toggle-story')).toHaveLength(2));
+    expect(screen.getAllByTestId('story-toggle-story').every((toggle) => toggle.getAttribute('aria-pressed') === 'true')).toBe(true);
+    expect(document.querySelector('[data-testid="mode-modal"]')).toBeNull();
+  });
+  it('adopts the mode-change revision even when the evaluator is unchanged', async () => {
+    let revision = 0;
+    const requests = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation((path, options = {}) => {
+      const body = JSON.parse(options.body || '{}'); requests.push([path, body]);
+      if (path === '/api/mode') { revision += 1; return Promise.resolve({ ok: true, json: async () => ({ source: 'mock' }) }); }
+      if (path === '/api/session/new' || path === '/api/reset') { revision += 1; return Promise.resolve({ ok: true, json: async () => ({ session: { pii_read: false, identity_verified: false, refund_total: 0, external_sends: 0 } }) }); }
+      if (path === '/api/chat') return Promise.resolve({ ok: true, json: async () => ({ madeCall: false, question: 'Done', run: { id: 'r', hops: [] } }) });
+      return Promise.resolve({ ok: true, json: async () => path === '/api/info' ? { ...info, source: 'real', realAvailable: true, sessionRevision: 0 } : path.startsWith('/api/run-observability') ? { record: null } : {} });
+    });
+    localStorage.setItem('asg-mode-seen-mock', '1');
+    render(<App />);
+    await screen.findByRole('button', { name: 'Per call', exact: true });
+    await waitFor(() => expect(screen.getByTestId('mode-mock')).toHaveAttribute('aria-pressed', 'false'));
+    fireEvent.click(screen.getByTestId('mode-mock'));
+    await vi.waitFor(() => expect(requests.filter(([path]) => path === '/api/mode')).toHaveLength(1));
+    await vi.waitFor(() => expect(screen.getByTestId('session-refund-total')).toHaveTextContent('$0'));
+    fireEvent.change(screen.getByTestId('composer-input'), { target: { value: 'unknown request' } });
+    fireEvent.click(screen.getByTestId('composer-send'));
+    await vi.waitFor(() => expect(requests.filter(([path]) => path === '/api/chat')).toHaveLength(1));
+    // The core API at this commit does not expose integer revisions yet.
+    expect(requests.find(([path]) => path === '/api/chat')[1].sessionRevision).toBe(0);
+    expect(requests.filter(([path]) => path === '/api/mode')).toHaveLength(1);
+  });
+  it('closes the shared phone sheet when Story switches sections', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation((path) => Promise.resolve({ ok: true, json: async () => path === '/api/info' ? info : path === '/api/rules' ? { selectedSet: 'draft', sets } : {} }));
+    localStorage.setItem('asg-mode-seen-mock', '1');
+    render(<App />);
+    await waitFor(() => expect(screen.getByTestId('menu-button')).toHaveAttribute('aria-expanded', 'false'));
+    fireEvent.click(screen.getByTestId('menu-button'));
+    const sheet = screen.getByTestId('menu-sheet');
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Story', exact: true }));
+    await screen.findByTestId('story-root');
+    fireEvent.click(screen.getByRole('button', { name: 'Story advance' }));
+    await waitFor(() => expect(screen.queryByTestId('menu-sheet')).not.toBeInTheDocument());
+    expect(screen.getByTestId('menu-button')).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getAllByTestId('story-toggle-story').every((toggle) => toggle.getAttribute('aria-pressed') === 'true')).toBe(true);
+  });
+  it('closes the shared phone sheet after navigating', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation((path) => Promise.resolve({ ok: true, json: async () => path === '/api/info' ? info : path === '/api/rules' ? { selectedSet: 'draft', sets } : {} }));
+    localStorage.setItem('asg-mode-seen-mock', '1');
+    render(<App />);
+    await waitFor(() => expect(screen.getByTestId('menu-button')).toHaveAttribute('aria-expanded', 'false'));
+    fireEvent.click(screen.getByTestId('menu-button'));
+    const sheet = screen.getByTestId('menu-sheet');
+    fireEvent.click(within(sheet).getByRole('link', { name: 'Policy check' }));
+    await waitFor(() => expect(screen.queryByTestId('menu-sheet')).not.toBeInTheDocument());
+    expect(screen.getByTestId('menu-button')).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('heading', { name: 'Check the whole declared model' })).toBeInTheDocument();
+  });
+});

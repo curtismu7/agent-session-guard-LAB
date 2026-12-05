@@ -1,0 +1,147 @@
+{
+  "schema": "diagram-studio/1",
+  "id": "agent-session-guard-flow",
+  "title": "A call decided alone or with what happened earlier",
+  "lede": "A scripted agent sends the same mock MCP calls through the lab’s per-call or session evaluator. Per-call matches today’s Privilege behaviour; session context is lab-illustrated, UNVERIFIED for Privilege. A separate check enumerates the lab’s small finite model and shows a counterexample.",
+  "groups": {
+    "agent": {
+      "label": "Scripted agent (not an LLM)",
+      "color": "amber"
+    },
+    "lab": {
+      "label": "This lab",
+      "color": "dark"
+    },
+    "tool": {
+      "label": "Mock MCP server",
+      "color": "green"
+    },
+    "check": {
+      "label": "Lab finite-model check",
+      "color": "blue"
+    }
+  },
+  "nodes": [
+    {
+      "id": "agent",
+      "group": "agent",
+      "label": "Scripted agent",
+      "sub": [
+        "Plans known prompts; never calls an LLM",
+        "The switch picks per call or with session context"
+      ],
+      "x": 0,
+      "y": 180
+    },
+    {
+      "id": "per_call",
+      "group": "lab",
+      "label": "Per-call evaluator",
+      "sub": [
+        "One call, no earlier-call facts",
+        "Today’s Privilege behaviour"
+      ],
+      "x": 380,
+      "y": 0
+    },
+    {
+      "id": "session",
+      "group": "lab",
+      "label": "Session evaluator",
+      "sub": [
+        "Lab-illustrated, UNVERIFIED for Privilege",
+        "Reads facts from earlier allowed calls only"
+      ],
+      "x": 380,
+      "y": 340
+    },
+    {
+      "id": "mock",
+      "group": "tool",
+      "label": "Mock MCP server",
+      "sub": [
+        "Only allowed calls reach a tool",
+        "All calls and answers are simulated"
+      ],
+      "x": 760,
+      "y": 160
+    },
+    {
+      "id": "policy_check",
+      "group": "check",
+      "label": "Policy-set check",
+      "sub": [
+        "Checks every request in this lab’s finite model",
+        "Shows a replayable counterexample; not Cedar or formal verification"
+      ],
+      "x": 1140,
+      "y": 340
+    }
+  ],
+  "edges": [
+    {
+      "source": "agent",
+      "target": "per_call",
+      "label": "1 per-call tools/call"
+    },
+    {
+      "source": "agent",
+      "target": "session",
+      "label": "1 with-session tools/call"
+    },
+    {
+      "source": "per_call",
+      "target": "mock",
+      "label": "2 allowed: forward this call"
+    },
+    {
+      "source": "session",
+      "target": "mock",
+      "label": "2 allowed or approved: forward"
+    },
+    {
+      "source": "mock",
+      "target": "session",
+      "label": "3 allowed calls become session facts",
+      "dashed": true
+    },
+    {
+      "source": "policy_check",
+      "target": "agent",
+      "label": "4 replay a counterexample",
+      "dashed": true
+    }
+  ],
+  "steps": [
+    {
+      "title": "The scripted agent chooses an evaluator",
+      "what": "The agent plans known prompts and sends a call to the lab’s per-call evaluator, or to its session evaluator when With session context is selected. No LLM is called.",
+      "edges": [
+        0,
+        1
+      ]
+    },
+    {
+      "title": "The per-call evaluator decides one call",
+      "what": "It decides from the current call and no earlier-call facts. An allowed call reaches the mock MCP server; this is the path whose per-call verdict is measured in Real.",
+      "edges": [
+        2
+      ]
+    },
+    {
+      "title": "The session evaluator uses earlier allowed calls",
+      "what": "It checks the current call with facts such as PII read, identity verified and refund total. Those facts come only from calls already allowed in this session. The decision is lab-illustrated, UNVERIFIED for Privilege.",
+      "edges": [
+        3,
+        4
+      ]
+    },
+    {
+      "title": "The policy check finds a counterexample",
+      "what": "The lab enumerates every request in its small finite model and checks the rule set for conflicts, gaps and violated properties. Replaying a counterexample opens a new chat with the call history that breaks the property. This is not Cedar, SMT or formal automated reasoning.",
+      "edges": [
+        5
+      ]
+    }
+  ]
+}

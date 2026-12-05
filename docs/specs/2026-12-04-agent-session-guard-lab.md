@@ -1,7 +1,7 @@
 # agent-session-guard-LAB spec
 
 **Status:** draft   **Owner:** Curtis (decides)   **Tier:** Demo (rulebook); process tier 2 (SEs show it to customers)
-**Repo (to create, owner approval):** `curtismu7/agent-session-guard-LAB`   **Port:** 7845 (lowest free on 2026-12-04, see "Port" below)   **Catalog id:** none yet (owner assigns)
+**Repo (to create, owner approval):** `curtismu7/agent-session-guard-LAB`   **Port:** 7845 (lowest free on 2026-12-04, see "Port" below)   **Catalog id:** D154 (assigned 2026-12-04; see the owner's later coordination run `AI-DEMO-Standalone-wt/gateway-hitl-result`)
 
 ## Goal
 Answer the comparison with AWS Greenlight. Greenlight's two claims are: (1) deterministic rules outside the agent that use what happened **earlier in the session**, and (2) a check of the **whole policy set** for conflicts and gaps. Ping's position today is per-call authorization, least privilege and human approval. The lab shows, in one agent chat, the same calls decided **per call** and **with session context**, and a policy-set check with counterexamples. It is honest about which half Privilege does today.
@@ -94,7 +94,7 @@ The shelf's `npm run ports -- --next` said 7839, but the five `ap-*` labs publis
 - An external-email permit guarded by `p1-external-pii` is an intentional protected overlap, not a defect. Fixed exposes these separately as `guardedOverlaps`; unrelated permit/forbid overlaps remain conflicts. This lets removal of P1 produce the required allowed-email counterexample while Fixed reports zero conflict defects.
 
 ## Still open
-- Catalog id (the owner assigns; until then `catalogId` is absent and the README says "none yet").
+- Catalog id: **D154**, assigned 2026-12-04 at the owner's request. The shelf entry and content pack use the same id. No registry change is part of this local build.
 
 ## Verification plan
 Build in three reviewed steps (core engine and check; web; integration and Real), as the rulebook requires. After each step, an independent reviewer gets the diff and this file, reruns from a clean clone on Node 26 (on the Air via `air-test`), mutates the engine and the check, and drives the browser. Repo creation, the shelf and meta-repo PRs, the release and any local redeploy happen only after the owner's go in the conversation.
