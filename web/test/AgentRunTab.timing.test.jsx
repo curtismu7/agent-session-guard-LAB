@@ -28,7 +28,7 @@ describe('human approval timing', () => {
     const props = { pack: 'airlines', evaluator: 'session', onEvaluator: vi.fn(), prompts: ['Refund twice'] };
     const { rerender } = render(<AgentRunTab {...props} />);
     fireEvent.click(screen.getByRole('button', { name: 'Refund twice' }));
-    await waitFor(() => expect(screen.getByTestId('evidence-count')).toHaveTextContent('1 of 2 calls'));
+    await waitFor(() => expect(screen.getByTestId('evidence-count')).toHaveTextContent('1 of 6 hops'));
     expect(screen.queryByTestId('beat')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Approve', exact: true })).not.toBeInTheDocument();
     reveal.held = true;

@@ -25,6 +25,8 @@ describe('agent chat', () => {
     const svg = await screen.findByTestId('sequence-svg');
     expect(svg.querySelector('[data-actor="agent"]')).toHaveTextContent('Agent');
     expect(svg.querySelector('[data-actor="mcp"]')).toHaveTextContent('MCP tool');
+    // the standard cast: the visitor, the agent, the gateway and its policy check all have a lane, not just agent and tool
+    for (const actor of ['browser', 'gateway', 'authorize']) expect(svg.querySelector(`[data-actor="${actor}"]`), actor).not.toBeNull();
   });
   it('docks a refund hold and preserves both original steps on approval', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation((path, options) => Promise.resolve(fetchResponse(response(path, options))));
@@ -35,11 +37,11 @@ describe('agent chat', () => {
     fireEvent.click(screen.getByTestId('beat-approve'));
     expect(fetchMock).toHaveBeenCalledWith('/api/chat', expect.objectContaining({ body: JSON.stringify({ approve: true, evaluator: 'session', holdId: 'r1', sessionRevision: 0 }) }));
     expect(await screen.findByText('With session context allowed 2 calls.')).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByTestId('evidence-count')).toHaveTextContent('2 of 2 calls'));
+    await waitFor(() => expect(screen.getByTestId('evidence-count')).toHaveTextContent('8 of 8 hops'));
     expect(screen.getByTestId('session-refund-total')).toHaveTextContent('$600');
     await waitFor(() => expect(fetchMock.mock.calls.filter(([path]) => path === '/api/run-observability?runId=r1&kind=mock')).toHaveLength(2));
     expect(screen.getByText('PERMIT')).toBeInTheDocument();
-    expect(document.querySelector('[data-testid="turn"]')).toHaveTextContent(/1Send the email.*2Send the email/s);
+    expect(document.querySelector('[data-testid="turn"]')).toHaveTextContent(/1Send the prompt.*2Send the email.*5Send the email.*8Answer in the chat/s);
     expect(screen.queryByTestId('beat')).not.toBeInTheDocument();
   });
   it('clears the selected Mock evidence when a new session starts', async () => {

@@ -18,7 +18,7 @@ describe('agent unhappy paths and exact policy replay', () => {
     expect(screen.queryByText('PERMIT')).not.toBeInTheDocument();
     expect(screen.queryByText('DENY')).not.toBeInTheDocument();
     expect(screen.queryByText('ERROR')).not.toBeInTheDocument();
-    expect(screen.getByTestId('evidence-count')).toHaveTextContent('0 of 0 calls');
+    expect(screen.getByTestId('evidence-count')).toHaveTextContent('nothing run yet');
   });
   it('replays the exact policy snapshot used by a non-P1 check', async () => {
     const requests = [];
