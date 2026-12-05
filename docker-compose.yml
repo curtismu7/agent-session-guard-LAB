@@ -14,7 +14,7 @@ services:
     environment:
       - PORT=7845
       - BIND_ALL=1
-      - LAB_ALLOWED_HOSTS=localhost:${HOST_PORT:-7845},127.0.0.1:${HOST_PORT:-7845},agent-session-guard-lab:7845,agent-session-guard.local.ping-devops.com:8443,local.ping-devops.com:8443
+      - LAB_ALLOWED_HOSTS=localhost:${HOST_PORT:-7845},127.0.0.1:${HOST_PORT:-7845},agent-session-guard-lab:7845,agent-session-guard.local.ping-devops.com:8443,agent-session-guard-lab.local.ping-devops.com:8443,agent-session-guard-lab.local.ping-devops.com:7845,local.ping-devops.com:8443
     read_only: true
     tmpfs:
       - /tmp

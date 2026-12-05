@@ -1,6 +1,9 @@
 export const LAB_NAME = 'agent-session-guard-lab';
 const PROXY_DOMAIN = 'local.ping-devops.com';
-export function defaultAllowedHosts(port) { return [`localhost:${port}`, `127.0.0.1:${port}`, `[::1]:${port}`, `${LAB_NAME}.${PROXY_DOMAIN}:8443`]; }
+// The shared lab-proxy sends Host <container-name>.local.ping-devops.com:<container port> on
+// every hop (map $cookie_lab $lab_host), so the :7845 pair is allowed beside the browser-facing
+// :8443 forms. Loopback names keep their port check via hostGuard's loopback rule.
+export function defaultAllowedHosts(port) { return [`localhost:${port}`, `127.0.0.1:${port}`, `[::1]:${port}`, `${LAB_NAME}.${PROXY_DOMAIN}:8443`, `${LAB_NAME}.${PROXY_DOMAIN}:${port}`]; }
 export function hostGuard(allowed, port = process.env.PORT || 7845) { return (req, res, next) => {
   const host = String(req.headers.host).toLowerCase();
   const name = host.startsWith('[') ? host.slice(0, host.indexOf(']') + 1) : host.split(':')[0];

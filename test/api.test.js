@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { request as httpRequest } from 'node:http';
+import { readFileSync } from 'node:fs';
 import { createApp } from '../server/src/app.js';
 
 async function fixture() {
@@ -414,4 +415,24 @@ test('host, origin and media-type guards answer structured errors', async (t) =>
   assert.equal((await request('/api/reset', { method: 'POST', headers: { Origin: 'https://attacker.invalid' }, body: '{}' })).status, 403);
   assert.equal((await request('/api/reset', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: 'x' })).status, 415);
   assert.equal((await request('/api/rules', { method: 'PUT', body: JSON.stringify({ threshold: 999999 }) })).status, 400);
+});
+
+test('the lab-proxy Host headers answer, not only loopback', async (t) => {
+  // The shared proxy sends Host <container-name>.local.ping-devops.com:<container port> on every
+  // hop (map $cookie_lab $lab_host); compose's LAB_ALLOWED_HOSTS carries the rest (the browser's
+  // :8443 forms and the service-DNS name the start agent uses). defaultAllowedHosts owns the
+  // container pair; the compose value must supply the browser pair and service name.
+  const { defaultAllowedHosts } = await import('../server/src/guards.js');
+  const compose = readFileSync(new URL('../docker-compose.yml', import.meta.url), 'utf8');
+  const envLine = compose.split('\n').find((l) => l.includes('LAB_ALLOWED_HOSTS')) || '';
+  const allowed = new Set(defaultAllowedHosts(7845).concat(envLine.split('LAB_ALLOWED_HOSTS=')[1]?.split(',').map((h) => h.trim().replace(/,\s*$/, '')) ?? []));
+  for (const host of ['agent-session-guard-lab.local.ping-devops.com:7845', 'agent-session-guard-lab.local.ping-devops.com:8443', 'agent-session-guard.local.ping-devops.com:8443', 'agent-session-guard-lab:7845']) {
+    assert.ok(allowed.has(host), `allow-list must include ${host}`);
+  }
+  const { server, url } = await fixture(); t.after(() => server.close());
+  const viaProxy = await new Promise((resolve, reject) => {
+    const req = httpRequest(url + '/api/health', { headers: { Host: 'agent-session-guard-lab.local.ping-devops.com:7845' } }, (res) => { res.resume(); res.on('end', () => resolve(res.statusCode)); });
+    req.on('error', reject); req.end();
+  });
+  assert.equal(viaProxy, 200);
 });
