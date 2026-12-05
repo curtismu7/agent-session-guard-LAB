@@ -13,11 +13,18 @@ import { get, post } from './api.js';
 import graph from './diagram-data.js';
 
 const EVALUATORS = [['per_call', 'Per call'], ['session', 'With session context']];
-const numbered = (hops = []) => hops.map((hop, index) => ({ ...hop, n: index + 1, schema: hop.schema || 'demo-hop/1', actor: hop.actor || 'gateway', from: hop.from || 'agent', to: hop.to || 'mcp', fact: hop.fact || hop.reason }));
+// The API speaks allowed|refused|held; the shared evidence and agent-run components speak ok|deny|held
+// (VERDICT_WORD, data-verdict CSS, TopologyView's deny edge). Map at ingestion; rawVerdict keeps the
+// API word for this tab's own decisions, traces and header status.
+const SHARED_VERDICT = { allowed: 'ok', refused: 'deny', held: 'held' };
+const numbered = (hops = []) => hops.map((hop, index) => {
+  if (hop.rawVerdict !== undefined) return hop; // already ingested: numbered runs on stored turns too
+  return { ...hop, n: index + 1, schema: hop.schema || 'demo-hop/1', actor: hop.actor || 'gateway', from: hop.from || 'agent', to: hop.to || 'mcp', fact: hop.fact || hop.reason, rawVerdict: hop.verdict, verdict: SHARED_VERDICT[hop.verdict] || hop.verdict };
+});
 function decision(hops) {
   const last = hops.at(-1);
   if (!last) return null;
-  return { outcome: last.verdict === 'allowed' ? 'PERMIT' : last.verdict === 'held' ? 'HOLD' : 'DENY', text: last.reason };
+  return { outcome: last.rawVerdict === 'allowed' ? 'PERMIT' : last.rawVerdict === 'held' ? 'HOLD' : 'DENY', text: last.reason };
 }
 export default function AgentRunTab({ pack = 'airlines', evaluator = 'per_call', onEvaluator, prompts = [], resetKey = 0, onRun, replay, onReplayDone, sessionRevision = 0, onSessionRevision }) {
   const [turns, setTurns] = useState([]);
@@ -78,7 +85,7 @@ export default function AgentRunTab({ pack = 'airlines', evaluator = 'per_call',
       const prompt = `Replay the ${replay.property || 'policy'} counterexample`;
       const next = { ...r.data.run, hops: numbered(r.data.run.hops) };
       setSession(r.data.session);
-      setTurns([{ id: next.id, you: prompt, text: next.reply, run: next, steps: next.hops, outcome: next.hops.at(-1)?.verdict === 'refused' ? 'DENY' : next.hops.at(-1)?.verdict === 'held' ? 'HOLD' : 'PERMIT' }]);
+      setTurns([{ id: next.id, you: prompt, text: next.reply, run: next, steps: next.hops, outcome: next.hops.at(-1)?.rawVerdict === 'refused' ? 'DENY' : next.hops.at(-1)?.rawVerdict === 'held' ? 'HOLD' : 'PERMIT' }]);
       setBusy(false);
       window.dispatchEvent(new CustomEvent('asg:run-end', { detail: { ok: true } }));
       onReplayDone?.();
@@ -97,7 +104,7 @@ export default function AgentRunTab({ pack = 'airlines', evaluator = 'per_call',
       if (!result.ok) setTurns((old) => old.map((turn) => turn.id === id ? { ...turn, working: false, text: result.data.message, outcome: 'ERROR', run: { id, hops: [] } } : turn));
       else {
         const next = { ...result.data.run, hops: numbered(result.data.run.hops) };
-        setSession(result.data.session); setTurns((old) => old.map((turn) => turn.id === id ? { ...turn, working: false, text: result.data.run.reply || result.data.question, run: next, steps: next.hops, outcome: result.data.run.awaitingApproval ? 'HOLD' : next.hops.at(-1)?.verdict === 'refused' ? 'DENY' : next.hops.length ? 'PERMIT' : null } : turn));
+        setSession(result.data.session); setTurns((old) => old.map((turn) => turn.id === id ? { ...turn, working: false, text: result.data.run.reply || result.data.question, run: next, steps: next.hops, outcome: result.data.run.awaitingApproval ? 'HOLD' : next.hops.at(-1)?.rawVerdict === 'refused' ? 'DENY' : next.hops.length ? 'PERMIT' : null } : turn));
         if (result.data.run.awaitingApproval) setApproval(id);
       }
       setBusy(false);
@@ -134,7 +141,7 @@ export default function AgentRunTab({ pack = 'airlines', evaluator = 'per_call',
   const awaitingApproval = Boolean(approval && live.held);
   const assistant = ({ airlines: ['AirGuard travel assistant', 'Ask the travel assistant…'], finance: ['Example Bank account assistant', 'Ask the account assistant…'], health: ['Example Health care assistant', 'Ask the care assistant…'], retail: ['Example Retail order assistant', 'Ask the order assistant…'] })[pack] || ['Session guard assistant', 'Ask the assistant…'];
   const shownRun = turns.at(-1);
-  const traces = live.shown.filter((hop) => hop.request).map((hop) => ({ step: hop.n, title: hop.title, status: hop.verdict === 'allowed' ? 200 : hop.verdict === 'held' ? 428 : 403, trace: { source: 'mock', request: hop.request, response: { status: hop.verdict === 'allowed' ? 200 : hop.verdict === 'held' ? 428 : 403, body: hop.response }, decisions: [{ id: hop.rule || `step-${hop.n}`, label: hop.rule || 'default deny', outcome: hop.verdict === 'allowed' ? 'pass' : hop.verdict === 'held' ? 'info' : 'fail', basis: 'checked', evidence: hop.reason }] } }));
+  const traces = live.shown.filter((hop) => hop.request).map((hop) => ({ step: hop.n, title: hop.title, status: hop.rawVerdict === 'allowed' ? 200 : hop.rawVerdict === 'held' ? 428 : 403, trace: { source: 'mock', request: hop.request, response: { status: hop.rawVerdict === 'allowed' ? 200 : hop.rawVerdict === 'held' ? 428 : 403, body: hop.response }, decisions: [{ id: hop.rule || `step-${hop.n}`, label: hop.rule || 'default deny', outcome: hop.rawVerdict === 'allowed' ? 'pass' : hop.rawVerdict === 'held' ? 'info' : 'fail', basis: 'checked', evidence: hop.reason }] } }));
   const evidence = <EvidenceColumn hops={hops} shown={live.shown} selected={selected} onSelect={setSelected} onCloseDetail={() => setSelected(null)} decision={decision(live.shown)} started={hops.length > 0} runKey={run.id} working={live.playing} onReplay={live.replay} onSkip={live.skip} saveTurns={shownRun ? [shownRun] : []} graph={graph} JsonView={Json} views={['sequence', 'reel', 'topology']} count={`${live.shown.length} of ${hops.length} calls`} hint="Select a call to inspect its exact mock request, response and rule."><details className="run-details"><summary>What the lab gateway did (simulated)</summary>{traces.length ? <GatewayTrace exchanges={traces} source="mock" basisNote="Every response here is simulated by this lab's in-process mock MCP server; no tenant or product log was read." /> : <p>No call yet.</p>}</details></EvidenceColumn>;
   // ui-pattern: allow P9 the pinned AgentColumn supplies Send as this view's one primary, which the static checker cannot expand
   return <><section className="agent-tab" aria-label="Agent chat"><h2 className="sr-only">Agent chat and authorization evidence</h2>
@@ -142,6 +149,6 @@ export default function AgentRunTab({ pack = 'airlines', evaluator = 'per_call',
     {evaluator === 'session' && <p className="context-note">Lab-illustrated, <strong>UNVERIFIED for Privilege</strong>. Facts come only from earlier allowed calls in this chat.</p>}
     {session && <dl className="session-facts" aria-label="Session facts"><div><dt>PII read</dt><dd data-testid="session-pii-read">{String(session.pii_read)}</dd></div><div><dt>Identity verified</dt><dd data-testid="session-identity-verified">{String(session.identity_verified)}</dd></div><div><dt>Refund total</dt><dd data-testid="session-refund-total">${session.refund_total}</dd></div><div><dt>External sends</dt><dd data-testid="session-external-sends">{session.external_sends}</dd></div></dl>}
     {error && <div role="alert" className="notice" data-tone="error"><p className="notice__body">{error}</p></div>}
-    <AgentRunLayout agent={<AgentColumn agent={{ initials: 'AG', name: assistant[0], actingFor: 'you' }} status={awaitingApproval ? 'held' : busy ? 'running' : hops.at(-1)?.verdict === 'refused' ? 'refused' : turns.length ? 'done' : 'ready'} now={nowOf(live)} starter={{ title: 'What would you like to do?', blurb: 'Ask about an itinerary, profile, refund or email. This is a scripted agent, not an LLM; every mock response is simulated.' }} turns={turns.map((turn) => ({ ...turn, steps: turn.id === shownRun?.id ? live.shown : turn.steps }))} scrollKey={turns.length} beat={awaitingApproval && <Beat title="Approve this refund" phase="pending" steps={['Request', 'Policy', 'Person', 'Resume']} currentStep={2} onApprove={approveAndClose}><p>The allowed refund total would pass $500. Approval replays the original two calls under the held policy: the first stays step 1, and the held second call becomes allowed.</p></Beat>} chips={{ label: 'Try one', items: prompts.map((text, index) => ({ id: `prompt-${index}`, text, onPick: () => send(text) })) }} picker={{ label: 'All prompts', groups: [{ label: 'Story prompts', items: prompts.map((text, index) => ({ id: `all-${index}`, text, onPick: () => send(text) })) }] }} composer={{ kind: 'chat', onSubmit: send, running: busy, maxLength: 1024, history: history.current, placeholder: assistant[1] }} />} evidence={evidence} />
+    <AgentRunLayout agent={<AgentColumn agent={{ initials: 'AG', name: assistant[0], actingFor: 'you' }} status={awaitingApproval ? 'held' : busy ? 'running' : hops.at(-1)?.rawVerdict === 'refused' ? 'refused' : turns.length ? 'done' : 'ready'} now={nowOf(live)} starter={{ title: 'What would you like to do?', blurb: 'Ask about an itinerary, profile, refund or email. This is a scripted agent, not an LLM; every mock response is simulated.' }} turns={turns.map((turn) => ({ ...turn, steps: turn.id === shownRun?.id ? live.shown : turn.steps }))} scrollKey={turns.length} beat={awaitingApproval && <Beat title="Approve this refund" phase="pending" steps={['Request', 'Policy', 'Person', 'Resume']} currentStep={2} onApprove={approveAndClose}><p>The allowed refund total would pass $500. Approval replays the original two calls under the held policy: the first stays step 1, and the held second call becomes allowed.</p></Beat>} chips={{ label: 'Try one', items: prompts.map((text, index) => ({ id: `prompt-${index}`, text, onPick: () => send(text) })) }} picker={{ label: 'All prompts', groups: [{ label: 'Story prompts', items: prompts.map((text, index) => ({ id: `all-${index}`, text, onPick: () => send(text) })) }] }} composer={{ kind: 'chat', onSubmit: send, running: busy, maxLength: 1024, history: history.current, placeholder: assistant[1] }} />} evidence={evidence} />
   </section><RunObservabilityPanel runId={panelRunId} source="mock" resetKey={`${resetKey}-${observabilityRevision}`} /></>;
 }

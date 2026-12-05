@@ -74,6 +74,10 @@ main{max-width:1500px;margin:0 auto;padding:1rem}
 .skip-link{position:absolute;left:-10000px}
 .skip-link:focus{left:1rem;top:1rem;z-index:10000;background:var(--surface);color:var(--text);padding:1rem}
 .evcol__view{min-height:310px}
+/* Sequence view: centre the fitted drawing in its scroller and give the stage room, so a
+   two-lane run does not hug the left edge of a wide pane (lab layout fix, shared file pinned). */
+.sq-scroll{display:grid;justify-items:center}
+.sq-stage{padding:6px 4px 2px}
 .rl-f{grid-template-columns:minmax(0,1fr)}
 .rl-f>*{min-width:0;max-width:100%}
 .gw,.json{max-width:100%}
