@@ -21,7 +21,7 @@ Mock is the default and needs no settings. Its calls, chat and session-aware dec
 
 Real measures only two existing read-only tools on an existing Privilege door, in two fresh-token sequences. It creates no Privilege objects and sends no approval push. Chat remains simulated in Real; its observability panel still describes Mock evidence. Measured observability shows locally received responses and explicit not-logged lanes, not a tenant log export. Real is enabled only after the owner supplies valid values in this lab's own `.env`, following `.env.example`, and restarts.
 
-Development and browser verification used loopback-only stub doors, never live tenant credentials. The Docker image and CI configuration are local; no GitHub Actions run has occurred. Catalog id **D154** is local only. Proxy/shelf registration, a GitHub repository, pushes/PRs for this lab, release and meta-repo submodule changes are deliberately parked pending owner approval. The acceptance criterion naming the proxy URL therefore remains owner-dependent; direct-loopback browser verification is used instead.
+Shipped: public repo `curtismu7/agent-session-guard-LAB` (tag `v0.1.0`), shelf card `agent-session-guard-lab` (catalog D154, port 7845), lab-proxy route `https://local.ping-devops.com:8443/agent-session-guard/`, and a submodule pin in `AI-DEMO-Standalone`. Development used loopback-only stub doors, never live tenant credentials; Real is measure-only against the owner's existing door.
 
 ## Shared components
 
