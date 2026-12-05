@@ -417,6 +417,21 @@ test('host, origin and media-type guards answer structured errors', async (t) =>
   assert.equal((await request('/api/rules', { method: 'PUT', body: JSON.stringify({ threshold: 999999 }) })).status, 400);
 });
 
+test('writes behind the lab-proxy match the browser origin via X-Forwarded-Host', async (t) => {
+  const { server, url } = await fixture(); t.after(() => server.close());
+  const write = (headers) => new Promise((resolve, reject) => {
+    const req = httpRequest(url + '/api/session/new', { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers } }, (res) => { res.resume(); res.on('end', () => resolve(res.statusCode)); });
+    req.on('error', reject); req.end('{}');
+  });
+  // The proxy path: Host is the container name, the browser origin is the shared domain, X-Forwarded-Host carries it.
+  assert.equal(await write({ Host: 'agent-session-guard-lab.local.ping-devops.com:7845', Origin: 'https://local.ping-devops.com:8443', 'X-Forwarded-Host': 'local.ping-devops.com:8443' }), 200);
+  // Same origin claim without the proxy's header is still cross-origin.
+  assert.equal(await write({ Host: 'agent-session-guard-lab.local.ping-devops.com:7845', Origin: 'https://local.ping-devops.com:8443' }), 403);
+  // A genuine same-origin write from loopback keeps working.
+  const { port } = server.address();
+  assert.equal(await write({ Origin: `http://127.0.0.1:${port}` }), 200);
+});
+
 test('the lab-proxy Host headers answer, not only loopback', async (t) => {
   // The shared proxy sends Host <container-name>.local.ping-devops.com:<container port> on every
   // hop (map $cookie_lab $lab_host); compose's LAB_ALLOWED_HOSTS carries the rest (the browser's

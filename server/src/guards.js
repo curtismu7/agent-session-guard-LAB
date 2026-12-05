@@ -13,7 +13,14 @@ export function hostGuard(allowed, port = process.env.PORT || 7845) { return (re
 export function writeGuard(req, res, next) {
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
   const origin = req.headers.origin;
-  if (origin) { try { if (new URL(origin).host !== req.headers.host) return res.status(403).json({ error: 'cross_origin', message: 'Writes must come from the same origin.' }); } catch { return res.status(403).json({ error: 'cross_origin', message: 'Writes must come from the same origin.' }); } }
+  if (origin) {
+    // Behind the shared lab-proxy the browser's origin is local.ping-devops.com:8443 while Host is the
+    // lab's own container name: trust X-Forwarded-Host, which only the proxy sets, when it is there.
+    const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').toLowerCase();
+    let same = false;
+    try { same = new URL(origin).host.toLowerCase() === host; } catch { same = false; }
+    if (!same) return res.status(403).json({ error: 'cross_origin', message: 'Writes must come from the same origin.' });
+  }
   if (req.headers['sec-fetch-site'] === 'cross-site') return res.status(403).json({ error: 'cross_origin', message: 'Cross-site writes are refused.' });
   if (!String(req.headers['content-type'] || '').toLowerCase().startsWith('application/json')) return res.status(415).json({ error: 'json_required', message: 'Writes require application/json.' });
   next();
