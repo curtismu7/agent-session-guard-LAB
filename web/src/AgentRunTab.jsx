@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import AgentColumn from './agent-run/AgentColumn.jsx';
 import AgentRunLayout from './agent-run/AgentRunLayout.jsx';
 import EvidenceColumn from './agent-run/EvidenceColumn.jsx';
@@ -11,20 +11,19 @@ import RunObservabilityPanel from './RunObservabilityPanel.jsx';
 import './gateway-trace/gateway-trace.css';
 import { get, post } from './api.js';
 import graph from './diagram-data.js';
+import { CAST, evidenceHops, outcomeOf } from './evidenceHops.js';
 
 const EVALUATORS = [['per_call', 'Per call'], ['session', 'With session context']];
-// The API speaks allowed|refused|held; the shared evidence and agent-run components speak ok|deny|held
-// (VERDICT_WORD, data-verdict CSS, TopologyView's deny edge). Map at ingestion; rawVerdict keeps the
-// API word for this tab's own decisions, traces and header status.
-const SHARED_VERDICT = { allowed: 'ok', refused: 'deny', held: 'held' };
-const numbered = (hops = []) => hops.map((hop, index) => {
-  if (hop.rawVerdict !== undefined) return hop; // already ingested: numbered runs on stored turns too
-  return { ...hop, n: index + 1, schema: hop.schema || 'demo-hop/1', actor: hop.actor || 'gateway', from: hop.from || 'agent', to: hop.to || 'mcp', fact: hop.fact || hop.reason, rawVerdict: hop.verdict, verdict: SHARED_VERDICT[hop.verdict] || hop.verdict };
-});
-function decision(hops) {
-  const last = hops.at(-1);
-  if (!last) return null;
-  return { outcome: last.rawVerdict === 'allowed' ? 'PERMIT' : last.rawVerdict === 'held' ? 'HOLD' : 'DENY', text: last.reason };
+// The server's run.hops are call records (one per tool call, verdicts allowed|refused|held). The evidence column draws the standard
+// cast from them (evidenceHops.js: browser, agent, gateway, policy, MCP tool); this tab's own verdicts, traces and header status
+// still read the call records, kept as run.calls.
+const ingest = (run, prompt, route, body) => ({ ...run, prompt, route, body, calls: run.hops || [], hops: evidenceHops(run, { prompt, route, body }) });
+// The banner follows the reveal: no verdict until the hop that settles it is drawn.
+function decision(calls, shown) {
+  const outcome = outcomeOf(calls);
+  const settled = shown.some((hop) => ['tool-refused', 'agent-reply'].includes(hop.kind) || hop.verdict === 'held');
+  if (!outcome || !settled) return null;
+  return { outcome, text: calls.at(-1).reason };
 }
 export default function AgentRunTab({ pack = 'airlines', evaluator = 'per_call', onEvaluator, prompts = [], resetKey = 0, onRun, replay, onReplayDone, sessionRevision = 0, onSessionRevision }) {
   const [turns, setTurns] = useState([]);
@@ -51,8 +50,9 @@ export default function AgentRunTab({ pack = 'airlines', evaluator = 'per_call',
     onSessionRevision?.(revision.current);
   };
   useEffect(() => { revision.current = sessionRevision; }, [sessionRevision]);
-  const run = turns.at(-1)?.run || { id: '', hops: [] };
-  const hops = useMemo(() => numbered(run.hops), [run]);
+  const run = turns.at(-1)?.run || { id: '', hops: [], calls: [] };
+  const hops = run.hops;
+  const calls = run.calls || [];
   const live = useRevealedHops({ hops, runKey: run.id, resetKey });
   useEffect(() => {
     if (cleared.current === resetKey) return;
@@ -83,9 +83,9 @@ export default function AgentRunTab({ pack = 'airlines', evaluator = 'per_call',
       if (generation !== sessionGeneration.current) { window.dispatchEvent(new CustomEvent('asg:run-end', { detail: { ok: false } })); return; }
       if (!r.ok) { setError(r.data.message); setBusy(false); window.dispatchEvent(new CustomEvent('asg:run-end', { detail: { ok: false } })); onReplayDone?.(); return; }
       const prompt = `Replay the ${replay.property || 'policy'} counterexample`;
-      const next = { ...r.data.run, hops: numbered(r.data.run.hops) };
+      const next = ingest(r.data.run, prompt, '/api/replay', { property: replay.property });
       setSession(r.data.session);
-      setTurns([{ id: next.id, you: prompt, text: next.reply, run: next, steps: next.hops, outcome: next.hops.at(-1)?.rawVerdict === 'refused' ? 'DENY' : next.hops.at(-1)?.rawVerdict === 'held' ? 'HOLD' : 'PERMIT' }]);
+      setTurns([{ id: next.id, you: prompt, text: next.reply, run: next, steps: next.hops, outcome: outcomeOf(next.calls) }]);
       setBusy(false);
       window.dispatchEvent(new CustomEvent('asg:run-end', { detail: { ok: true } }));
       onReplayDone?.();
@@ -103,8 +103,8 @@ export default function AgentRunTab({ pack = 'airlines', evaluator = 'per_call',
     if (generation === sessionGeneration.current) {
       if (!result.ok) setTurns((old) => old.map((turn) => turn.id === id ? { ...turn, working: false, text: result.data.message, outcome: 'ERROR', run: { id, hops: [] } } : turn));
       else {
-        const next = { ...result.data.run, hops: numbered(result.data.run.hops) };
-        setSession(result.data.session); setTurns((old) => old.map((turn) => turn.id === id ? { ...turn, working: false, text: result.data.run.reply || result.data.question, run: next, steps: next.hops, outcome: result.data.run.awaitingApproval ? 'HOLD' : next.hops.at(-1)?.rawVerdict === 'refused' ? 'DENY' : next.hops.length ? 'PERMIT' : null } : turn));
+        const next = ingest(result.data.run, prompt, '/api/chat', { pack, evaluator });
+        setSession(result.data.session); setTurns((old) => old.map((turn) => turn.id === id ? { ...turn, working: false, text: result.data.run.reply || result.data.question, run: next, steps: next.hops, outcome: outcomeOf(next.calls) } : turn));
         if (result.data.run.awaitingApproval) setApproval(id);
       }
       setBusy(false);
@@ -117,7 +117,7 @@ export default function AgentRunTab({ pack = 'airlines', evaluator = 'per_call',
     updateRevision(result, generation);
     if (generation !== sessionGeneration.current) return false;
     if (!result.ok) throw new Error(result.data.message);
-    const next = { ...result.data.run, hops: numbered(result.data.run.hops) };
+    const next = ingest(result.data.run, run.prompt, run.route, run.body);
     setSession(result.data.session);
     setTurns((old) => old.map((turn) => turn.id === approval ? { ...turn, text: result.data.run.reply, run: next, steps: next.hops, outcome: 'PERMIT' } : turn));
     setApproval(null);
@@ -141,14 +141,15 @@ export default function AgentRunTab({ pack = 'airlines', evaluator = 'per_call',
   const awaitingApproval = Boolean(approval && live.held);
   const assistant = ({ airlines: ['AirGuard travel assistant', 'Ask the travel assistant…'], finance: ['Example Bank account assistant', 'Ask the account assistant…'], health: ['Example Health care assistant', 'Ask the care assistant…'], retail: ['Example Retail order assistant', 'Ask the order assistant…'] })[pack] || ['Session guard assistant', 'Ask the assistant…'];
   const shownRun = turns.at(-1);
-  const traces = live.shown.filter((hop) => hop.request).map((hop) => ({ step: hop.n, title: hop.title, status: hop.rawVerdict === 'allowed' ? 200 : hop.rawVerdict === 'held' ? 428 : 403, trace: { source: 'mock', request: hop.request, response: { status: hop.rawVerdict === 'allowed' ? 200 : hop.rawVerdict === 'held' ? 428 : 403, body: hop.response }, decisions: [{ id: hop.rule || `step-${hop.n}`, label: hop.rule || 'default deny', outcome: hop.rawVerdict === 'allowed' ? 'pass' : hop.rawVerdict === 'held' ? 'info' : 'fail', basis: 'checked', evidence: hop.reason }] } }));
-  const evidence = <EvidenceColumn hops={hops} shown={live.shown} selected={selected} onSelect={setSelected} onCloseDetail={() => setSelected(null)} decision={decision(live.shown)} started={hops.length > 0} runKey={run.id} working={live.playing} onReplay={live.replay} onSkip={live.skip} saveTurns={shownRun ? [shownRun] : []} graph={graph} JsonView={Json} views={['sequence', 'reel', 'topology']} count={`${live.shown.length} of ${hops.length} calls`} hint="Select a call to inspect its exact mock request, response and rule."><details className="run-details"><summary>What the lab gateway did (simulated)</summary>{traces.length ? <GatewayTrace exchanges={traces} source="mock" basisNote="Every response here is simulated by this lab's in-process mock MCP server; no tenant or product log was read." /> : <p>No call yet.</p>}</details></EvidenceColumn>;
+  const asked = new Map(live.shown.filter((hop) => hop.kind === 'gateway-check').map((hop) => [hop.call, hop.n]));
+  const traces = calls.filter((call) => asked.has(call.id)).map((call) => { const n = asked.get(call.id); const status = call.verdict === 'allowed' ? 200 : call.verdict === 'held' ? 428 : 403; return { step: n, title: call.title, status, trace: { source: 'mock', request: call.request, response: { status, body: call.response }, decisions: [{ id: call.rule || `step-${n}`, label: call.rule || 'default deny', outcome: call.verdict === 'allowed' ? 'pass' : call.verdict === 'held' ? 'info' : 'fail', basis: 'checked', evidence: call.reason }] } }; });
+  const evidence = <EvidenceColumn hops={hops} shown={live.shown} selected={selected} onSelect={setSelected} onCloseDetail={() => setSelected(null)} decision={decision(calls, live.shown)} started={hops.length > 0} runKey={run.id} working={live.playing} onReplay={live.replay} onSkip={live.skip} saveTurns={shownRun ? [shownRun] : []} graph={graph} JsonView={Json} views={['sequence', 'reel', 'topology']} starterCast={CAST} hint="Select a call to inspect its exact mock request, response and rule."><details className="run-details"><summary>What the lab gateway did (simulated)</summary>{traces.length ? <GatewayTrace exchanges={traces} source="mock" basisNote="Every response here is simulated by this lab's in-process mock MCP server; no tenant or product log was read." /> : <p>No call yet.</p>}</details></EvidenceColumn>;
   // ui-pattern: allow P9 the pinned AgentColumn supplies Send as this view's one primary, which the static checker cannot expand
   return <><section className="agent-tab" aria-label="Agent chat"><h2 className="sr-only">Agent chat and authorization evidence</h2>
     <div className="agent-controls"><div className="seg" role="group" aria-label="Authorization evaluator">{EVALUATORS.map(([id, label]) => <button type="button" key={id} aria-pressed={evaluator === id} onClick={() => onEvaluator?.(id)}>{label}</button>)}</div><button type="button" onClick={newSession}>New session</button></div>
     {evaluator === 'session' && <p className="context-note">Lab-illustrated, <strong>UNVERIFIED for Privilege</strong>. Facts come only from earlier allowed calls in this chat.</p>}
     {session && <dl className="session-facts" aria-label="Session facts"><div><dt>PII read</dt><dd data-testid="session-pii-read">{String(session.pii_read)}</dd></div><div><dt>Identity verified</dt><dd data-testid="session-identity-verified">{String(session.identity_verified)}</dd></div><div><dt>Refund total</dt><dd data-testid="session-refund-total">${session.refund_total}</dd></div><div><dt>External sends</dt><dd data-testid="session-external-sends">{session.external_sends}</dd></div></dl>}
     {error && <div role="alert" className="notice" data-tone="error"><p className="notice__body">{error}</p></div>}
-    <AgentRunLayout agent={<AgentColumn agent={{ initials: 'AG', name: assistant[0], actingFor: 'you' }} status={awaitingApproval ? 'held' : busy ? 'running' : hops.at(-1)?.rawVerdict === 'refused' ? 'refused' : turns.length ? 'done' : 'ready'} now={nowOf(live)} starter={{ title: 'What would you like to do?', blurb: 'Ask about an itinerary, profile, refund or email. This is a scripted agent, not an LLM; every mock response is simulated.' }} turns={turns.map((turn) => ({ ...turn, steps: turn.id === shownRun?.id ? live.shown : turn.steps }))} scrollKey={turns.length} beat={awaitingApproval && <Beat title="Approve this refund" phase="pending" steps={['Request', 'Policy', 'Person', 'Resume']} currentStep={2} onApprove={approveAndClose}><p>The allowed refund total would pass $500. Approval replays the original two calls under the held policy: the first stays step 1, and the held second call becomes allowed.</p></Beat>} chips={{ label: 'Try one', items: prompts.map((text, index) => ({ id: `prompt-${index}`, text, onPick: () => send(text) })) }} picker={{ label: 'All prompts', groups: [{ label: 'Story prompts', items: prompts.map((text, index) => ({ id: `all-${index}`, text, onPick: () => send(text) })) }] }} composer={{ kind: 'chat', onSubmit: send, running: busy, maxLength: 1024, history: history.current, placeholder: assistant[1] }} />} evidence={evidence} />
+    <AgentRunLayout agent={<AgentColumn agent={{ initials: 'AG', name: assistant[0], actingFor: 'you' }} status={awaitingApproval ? 'held' : busy ? 'running' : outcomeOf(calls) === 'DENY' ? 'refused' : turns.length ? 'done' : 'ready'} now={nowOf(live)} starter={{ title: 'What would you like to do?', blurb: 'Ask about an itinerary, profile, refund or email. This is a scripted agent, not an LLM; every mock response is simulated.' }} turns={turns.map((turn) => ({ ...turn, steps: turn.id === shownRun?.id ? live.shown : turn.steps }))} scrollKey={turns.length} beat={awaitingApproval && <Beat title="Approve this refund" phase="pending" steps={['Request', 'Policy', 'Person', 'Resume']} currentStep={2} onApprove={approveAndClose}><p>The allowed refund total would pass $500. Approval replays the original two calls under the held policy: the first keeps its steps, and the held second call becomes allowed.</p></Beat>} chips={{ label: 'Try one', items: prompts.map((text, index) => ({ id: `prompt-${index}`, text, onPick: () => send(text) })) }} picker={{ label: 'All prompts', groups: [{ label: 'Story prompts', items: prompts.map((text, index) => ({ id: `all-${index}`, text, onPick: () => send(text) })) }] }} composer={{ kind: 'chat', onSubmit: send, running: busy, maxLength: 1024, history: history.current, placeholder: assistant[1] }} />} evidence={evidence} />
   </section><RunObservabilityPanel runId={panelRunId} source="mock" resetKey={`${resetKey}-${observabilityRevision}`} /></>;
 }
