@@ -174,7 +174,9 @@ describe("movie reel", () => {
 
   test("a frame's request line sits under its card, not beside it (beside, it squeezed the card)", () => {
     // Read from disk: vitest turns CSS imports into empty strings. Every lab vendors this folder at web/src/evidence/ and runs tests from web/.
-    const css = fs.readFileSync(path.join(process.cwd(), "src", "evidence", "evidence.css"), "utf8");
+    // vitest runs from web/ in most labs and from the repo root in others (agent-session-guard): try both.
+    const cssPath = [path.join(process.cwd(), "src", "evidence", "evidence.css"), path.join(process.cwd(), "web", "src", "evidence", "evidence.css")].find((p) => fs.existsSync(p));
+    const css = fs.readFileSync(cssPath, "utf8");
     const item = css.match(/\.rl li\s*\{([^}]*)\}/)?.[1] ?? "";
     expect(item).toMatch(/display:\s*grid/);
     expect(item).toMatch(/grid-template-rows:\s*subgrid/); // cards in one row share a height
