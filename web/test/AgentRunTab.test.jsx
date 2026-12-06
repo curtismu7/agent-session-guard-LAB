@@ -4,7 +4,13 @@ import AgentRunTab from '../src/AgentRunTab.jsx';
 
 const hop = (tool = 'send_email', verdict = 'refused') => ({ id: '1', n: 1, kind: 'gateway-check', title: 'Send the email', verdict, reason: 'A PII read happened earlier.', request: { method: 'POST', url: '/mock-mcp/tools/call', body: { tool } }, response: {}, mock: true });
 function response(path, options) {
-  if (path.startsWith('/api/run-observability')) return { record: { source: 'mock', rows: [], coverage: {}, reasons: {}, window: { from: '2026-12-04T00:00:00Z', to: '2026-12-04T00:00:00Z' } } };
+  if (path.startsWith('/api/run-observability')) {
+    const kind = new URL(path, 'http://x').searchParams.get('kind');
+    // A Real-mode chat has no Real record: the server answers chatOnly with no record.
+    return kind === 'real'
+      ? { record: null, chatOnly: true, message: 'The chat and its session-aware evaluator remain simulated in Real.' }
+      : { record: { source: kind, rows: [], coverage: {}, reasons: {}, window: { from: '2026-12-04T00:00:00Z', to: '2026-12-04T00:00:00Z' } }, chatOnly: false };
+  }
   if (path === '/api/session/new') return { session: { pii_read: false, identity_verified: false, refund_total: 0, external_sends: 0 } };
   if (path === '/api/chat' && options.body.includes('approve')) return { approved: true, run: { id: 'r1', hops: [hop('issue_refund', 'allowed'), { ...hop('issue_refund', 'allowed'), id: '2', n: 2 }], reply: 'With session context allowed 2 calls.' }, session: { pii_read: false, identity_verified: false, refund_total: 600, external_sends: 0 } };
   const held = options.body.includes('another');
@@ -27,6 +33,19 @@ describe('agent chat', () => {
     expect(svg.querySelector('[data-actor="mcp"]')).toHaveTextContent('MCP tool');
     // the standard cast: the visitor, the agent, the gateway and its policy check all have a lane, not just agent and tool
     for (const actor of ['browser', 'gateway', 'authorize']) expect(svg.querySelector(`[data-actor="${actor}"]`), actor).not.toBeNull();
+  });
+  it('asks the observability panel for the page mode: kind=real in Real, kind=mock in Mock', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation((path, options) => Promise.resolve(fetchResponse(response(path, options))));
+    // Real mode: the chat stays simulated, but the panel must ask for the Real record, not quietly show mock rows as this run's
+    const { rerender } = render(<AgentRunTab pack="airlines" evaluator="per_call" onEvaluator={() => {}} resetKey={0} prompts={['Refund $300, then another $300']} source="real" />);
+    fireEvent.click(screen.getByRole('button', { name: /Refund \$300/ }));
+    await waitFor(() => expect(fetchMock.mock.calls.filter(([path]) => typeof path === 'string' && path.includes('kind=real'))).toHaveLength(1));
+    // and the panel says why the chat has no Real rows instead of a generic hint
+    expect(await screen.findByTestId('run-obs-chat-note')).toHaveTextContent(/remain simulated in Real/);
+    // Mock mode: kind=mock as before
+    rerender(<AgentRunTab pack="airlines" evaluator="per_call" onEvaluator={() => {}} resetKey={1} prompts={['Refund $300, then another $300']} source="mock" />);
+    fireEvent.click(screen.getByRole('button', { name: /Refund \$300/ }));
+    await waitFor(() => expect(fetchMock.mock.calls.filter(([path]) => typeof path === 'string' && path.includes('kind=mock')).length).toBeGreaterThan(0));
   });
   it('docks a refund hold and preserves both original steps on approval', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation((path, options) => Promise.resolve(fetchResponse(response(path, options))));

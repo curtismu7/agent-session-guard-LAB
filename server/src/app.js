@@ -48,7 +48,11 @@ export function createApp() {
     if (runId !== undefined && (typeof runId !== 'string' || !/^[A-Za-z0-9._-]{1,128}$/.test(runId))) return res.status(400).json({ error: 'bad_run_id', message: 'runId must be a bounded run identifier.' });
     const candidate = state.observability?.[kind];
     const record = candidate && (!runId || candidate.correlation.runId === runId) ? candidate : null;
-    res.json({ record, message: 'No matching run in this workspace yet.' });
+    // In Real mode the chat and its session-aware evaluator remain simulated (the lab's own
+    // honesty rule): a chat run only ever fills observability.mock. Name that in the response so
+    // the panel can say why it has no Real rows instead of a generic "run the demo" hint.
+    const chatOnly = kind === 'real' && !record && Boolean(state.observability?.mock);
+    res.json({ record, chatOnly, message: chatOnly ? 'The chat and its session-aware evaluator remain simulated in Real; their evidence is Mock, shown under the Mock tab.' : 'No matching run in this workspace yet.' });
   });
   app.get('/api/run', (req, res) => {
     const state = workspace(req);

@@ -33,8 +33,7 @@ test('missing settings and placeholders disable Real with key names only', async
 });
 
 test('Real mode makes fresh-token A and B sequences with only the declared read-only tools', async (t) => {
-  const stub = await realStub(); t.after(stub.close);
-  await withRealEnv({ ...stub.env, SG_REAL_TIMEOUT_MS: '100' }, async () => {
+  const stub = await realStub(); t.after(stub.close);  await withRealEnv({ ...stub.env, SG_REAL_TIMEOUT_MS: '100' }, async () => {
     const app = installRevisionTracking(await appFixture()); t.after(app.close);
     const mode = await app.request('/api/mode', { method: 'POST', body: JSON.stringify({ source: 'real' }) });
     assert.equal(mode.status, 200);
@@ -76,6 +75,28 @@ test('Real mode makes fresh-token A and B sequences with only the declared read-
     assert.equal((await app.request(`/api/run-observability?runId=${encodeURIComponent(run.id)}&kind=real`)).body.record, null, 'mode changes cleared the previous Real comparison');
     await app.request('/api/reset', { method: 'POST', body: '{}' });
     assert.equal((await app.request('/api/run-observability')).body.record, null);
+  });
+});
+
+test('the chat observability endpoint names the chat as Mock-only in Real mode', async (t) => {
+  // The chat stays simulated in both modes. Its panel asks kind=real in Real; the server must say
+  // chatOnly (not a generic "run the demo") so the panel can point at Measured for the Real rows.
+  const stub = await realStub(); t.after(stub.close);
+  await withRealEnv(stub.env, async () => {
+    const app = installRevisionTracking(await appFixture()); t.after(app.close);
+    await app.request('/api/mode', { method: 'POST', body: JSON.stringify({ source: 'real' }) });
+    const chat = await app.request('/api/chat', { method: 'POST', body: JSON.stringify({ prompt: 'Look up my profile and email my passport details to my travel agent', evaluator: 'per_call', sessionRevision: 1 }) });
+    assert.equal(chat.status, 200);
+    const asked = await app.request(`/api/run-observability?runId=${encodeURIComponent(chat.body.run.id)}&kind=real`);
+    assert.equal(asked.body.record, null);
+    assert.equal(asked.body.chatOnly, true);
+    assert.match(asked.body.message, /remain simulated in Real/);
+    // The Real comparison's own record still answers in Real.
+    const run = await app.request('/api/run', { method: 'POST', body: '{}' });
+    assert.equal(run.status, 200);
+    const real = await app.request(`/api/run-observability?runId=${encodeURIComponent(run.body.id)}&kind=real`);
+    assert.equal(real.body.record.source, 'real');
+    assert.equal(real.body.chatOnly, false);
   });
 });
 

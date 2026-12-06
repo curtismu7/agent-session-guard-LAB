@@ -54,9 +54,20 @@ describe('lab run observability boundary', () => {
   });
 
   it('honestly identifies a successful lookup with no matching run', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(response({ record: null, message: 'No matching run in this mode and workspace yet.' }));
+    // chatOnly=false (e.g. the workspace holds a different run): the panel keeps its shared
+    // empty state; the server's message is not drawn as a collection failure.
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(response({ record: null, chatOnly: false, message: 'No matching run in this mode and workspace yet.' }));
     render(<RunObservabilityPanel runId="missing" source="mock" />);
-    expect(await screen.findByTestId('ro-error')).toHaveTextContent('No matching run in this mode and workspace yet.');
+    expect(await screen.findByTestId('ro-empty')).toBeInTheDocument();
+    expect(screen.queryByTestId('ro-error')).not.toBeInTheDocument();
+  });
+
+  it('replaces the panel with the chat-only note in Real, without a collection error', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(response({ record: null, chatOnly: true, message: 'The chat and its session-aware evaluator remain simulated in Real.' }));
+    render(<RunObservabilityPanel runId="chat-run" source="real" />);
+    expect(await screen.findByTestId('run-obs-chat-note')).toHaveTextContent(/remain simulated in Real/);
+    expect(screen.queryByTestId('ro-error')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('ro-empty')).not.toBeInTheDocument();
   });
 
   it('keeps Real response rows distinct from product log rows in the supplied evidence', async () => {

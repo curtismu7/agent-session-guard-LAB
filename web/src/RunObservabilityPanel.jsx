@@ -8,17 +8,29 @@ export const RUN_OBS_STREAMS = [
 ];
 
 export default function RunObservabilityPanel({ runId, source = 'mock', resetKey = 0 }) {
-  const [record, setRecord] = useState(null);
+  const [state, setState] = useState({ record: null, chatOnly: false });
   useEffect(() => {
     let current = true;
-    setRecord(null);
+    setState({ record: null, chatOnly: false });
     if (runId) get(`/api/run-observability?runId=${encodeURIComponent(runId)}&kind=${source}`).then((response) => {
       if (!current) return;
-      if (response.ok) setRecord(response.data.record || { error: 'no_matching_run', message: response.data.message || 'No matching run was found.' });
-      else { setRecord({ error: response.data.error || 'unreachable', message: response.data.message }); console.error('run-observability failed', response.status, response.data.error || 'unreachable'); }
+      if (response.ok) {
+        // A chat-only Real workspace has no Real record by design (the chat stays simulated in
+        // both modes); the server names that instead of an error, and the note below replaces
+        // the shared panel's body so "no rows" is not drawn as a collection failure.
+        const chatOnly = Boolean(response.data.chatOnly) && !response.data.record;
+        setState({ record: response.data.record, chatOnly });
+      }
+      else { setState({ record: { error: response.data.error || 'unreachable', message: response.data.message }, chatOnly: false }); console.error('run-observability failed', response.status, response.data.error || 'unreachable'); }
     });
     return () => { current = false; };
   }, [runId, source, resetKey]);
   // The shared panel resets itself by the redacted display id; use the app-owned run id only for that React key.
-  return <RunObservability key={record?.correlation?.runId || runId || 'empty'} record={record} source={source} streams={RUN_OBS_STREAMS} />;
+  const { record, chatOnly } = state;
+  return <>
+    {!chatOnly && <RunObservability key={record?.correlation?.runId || runId || 'empty'} record={record} source={source} streams={RUN_OBS_STREAMS} />}
+    {chatOnly && <p className="ro-muted" data-testid="run-obs-chat-note">
+      The chat and its session-aware evaluator remain simulated in Real, so their evidence is Mock, not this mode's log. The Real measurement's own layers are on the Measured tab.
+    </p>}
+  </>;
 }

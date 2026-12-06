@@ -25,7 +25,7 @@ function decision(calls, shown) {
   if (!outcome || !settled) return null;
   return { outcome, text: calls.at(-1).reason };
 }
-export default function AgentRunTab({ pack = 'airlines', evaluator = 'per_call', onEvaluator, prompts = [], resetKey = 0, onRun, replay, onReplayDone, sessionRevision = 0, onSessionRevision }) {
+export default function AgentRunTab({ pack = 'airlines', evaluator = 'per_call', onEvaluator, prompts = [], resetKey = 0, onRun, replay, onReplayDone, sessionRevision = 0, onSessionRevision, source = 'mock' }) {
   const [turns, setTurns] = useState([]);
   const [session, setSession] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -151,5 +151,5 @@ export default function AgentRunTab({ pack = 'airlines', evaluator = 'per_call',
     {session && <dl className="session-facts" aria-label="Session facts"><div><dt>PII read</dt><dd data-testid="session-pii-read">{String(session.pii_read)}</dd></div><div><dt>Identity verified</dt><dd data-testid="session-identity-verified">{String(session.identity_verified)}</dd></div><div><dt>Refund total</dt><dd data-testid="session-refund-total">${session.refund_total}</dd></div><div><dt>External sends</dt><dd data-testid="session-external-sends">{session.external_sends}</dd></div></dl>}
     {error && <div role="alert" className="notice" data-tone="error"><p className="notice__body">{error}</p></div>}
     <AgentRunLayout agent={<AgentColumn agent={{ initials: 'AG', name: assistant[0], actingFor: 'you' }} status={awaitingApproval ? 'held' : busy ? 'running' : outcomeOf(calls) === 'DENY' ? 'refused' : turns.length ? 'done' : 'ready'} now={nowOf(live)} starter={{ title: 'What would you like to do?', blurb: 'Ask about an itinerary, profile, refund or email. This is a scripted agent, not an LLM; every mock response is simulated.' }} turns={turns.map((turn) => ({ ...turn, steps: turn.id === shownRun?.id ? live.shown : turn.steps }))} scrollKey={turns.length} beat={awaitingApproval && <Beat title="Approve this refund" phase="pending" steps={['Request', 'Policy', 'Person', 'Resume']} currentStep={2} onApprove={approveAndClose}><p>The allowed refund total would pass $500. Approval replays the original two calls under the held policy: the first keeps its steps, and the held second call becomes allowed.</p></Beat>} chips={{ label: 'Try one', items: prompts.map((text, index) => ({ id: `prompt-${index}`, text, onPick: () => send(text) })) }} picker={{ label: 'All prompts', groups: [{ label: 'Story prompts', items: prompts.map((text, index) => ({ id: `all-${index}`, text, onPick: () => send(text) })) }] }} composer={{ kind: 'chat', onSubmit: send, running: busy, maxLength: 1024, history: history.current, placeholder: assistant[1] }} />} evidence={evidence} />
-  </section><RunObservabilityPanel runId={panelRunId} source="mock" resetKey={`${resetKey}-${observabilityRevision}`} /></>;
+  </section><RunObservabilityPanel runId={panelRunId} source={source === 'real' ? 'real' : 'mock'} resetKey={`${resetKey}-${observabilityRevision}`} /></>;
 }
