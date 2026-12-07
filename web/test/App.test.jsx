@@ -41,6 +41,28 @@ describe('application shell and policy check', () => {
     expect(screen.getAllByTestId('story-toggle-story').every((toggle) => toggle.getAttribute('aria-pressed') === 'true')).toBe(true);
     expect(document.querySelector('[data-testid="mode-modal"]')).toBeNull();
   });
+  it('makes the Real site panel explicit, and Story explicitly changes to simulated Mock', async () => {
+    const requests = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation((path, options = {}) => {
+      requests.push([path, options.method || 'GET']);
+      if (path === '/api/info') return Promise.resolve({ ok: true, json: async () => ({ ...info, source: 'real', realAvailable: true, sessionRevision: 0 }) });
+      if (path === '/api/mode') return Promise.resolve({ ok: true, json: async () => ({ source: 'mock', sessionRevision: 3 }) });
+      if (path.startsWith('/api/run-observability')) return Promise.resolve({ ok: true, json: async () => ({ record: null, chatOnly: true, message: 'The chat and its session-aware evaluator remain simulated in Real.' }) });
+      return Promise.resolve({ ok: true, json: async () => ({}) });
+    });
+    localStorage.setItem('asg-mode-seen-real', '1');
+    render(<App />);
+    await waitFor(() => expect(screen.getByTestId('mode-real')).toHaveAttribute('aria-pressed', 'true'));
+    expect(screen.getByRole('link', { name: 'Measured', exact: true })).toBeInTheDocument();
+    expect(screen.queryByText(/all agent calls are simulated/i)).not.toBeInTheDocument();
+    fireEvent.click(screen.getAllByTestId('story-toggle-story')[0]);
+    await screen.findByTestId('story-root');
+    expect(requests.filter(([path, method]) => path === '/api/mode' && method === 'POST')).toHaveLength(1);
+    expect(screen.getByTestId('story-mock-notice')).toHaveTextContent('simulated Mock run');
+    await waitFor(() => expect(screen.getByTestId('mode-mock')).toHaveAttribute('aria-pressed', 'true'));
+    expect(screen.getByTestId('run-observability')).toHaveTextContent('Simulated');
+    expect(requests.filter(([path, method]) => path === '/api/run' && method === 'POST')).toHaveLength(0);
+  });
   it('adopts the mode-change revision even when the evaluator is unchanged', async () => {
     let revision = 0;
     const requests = [];

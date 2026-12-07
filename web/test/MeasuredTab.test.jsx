@@ -45,6 +45,45 @@ describe('Real per-call measurement', () => {
     expect(redactedRun.hops.map((hop) => hop.kind)).toEqual(['grant', 'tool', 'grant', 'tool', 'tool']);
     expect(document.body.textContent).not.toContain('stub-only-access-token');
     expect(document.body.textContent).not.toContain('test-only-secret-not-for-a-tenant');
+    expect(request.mock.calls.filter(([path, options]) => path === '/api/run' && options?.method === 'POST')).toHaveLength(1);
+    const panel = screen.getByTestId('evidence-column');
+    expect(panel).toBeInTheDocument();
+    for (const [view, marker, text] of [
+      ['sequence', 'row-1', /Fresh token grant · sequence A/],
+      ['reel', 'frame-1', /Fresh token grant · sequence A/],
+      ['topology', 'topology-canvas', 'Identity provider'],
+      ['tokens', 'tokens-view', 'Fresh token grant'],
+      ['flow', 'flow-view', /Fresh token grant · sequence B/],
+    ]) {
+      fireEvent.click(screen.getByTestId(`evtab-${view}`));
+      expect(await screen.findByTestId(marker)).toBeInTheDocument();
+      if (text) expect(panel).toHaveTextContent(text);
+      expect(request.mock.calls.filter(([path, options]) => path === '/api/run' && options?.method === 'POST')).toHaveLength(1);
+    }
+    fireEvent.click(screen.getByTestId('real-evidence').querySelector('[data-testid="frame-1"]'));
+    expect(screen.getByTestId('step-detail')).toHaveTextContent('stub-only-access-token'.replace('stub-only-access-token', 'Fresh token grant'));
+    expect(document.body.textContent).not.toContain('stub-only-access-token');
+    expect(request.mock.calls.filter(([path, options]) => path === '/api/run' && options?.method === 'POST')).toHaveLength(1);
+  });
+  it('restores a saved Real comparison into the full page without a rerun', async () => {
+    const request = vi.spyOn(globalThis, 'fetch').mockImplementation((path, options = {}) => path === '/api/run' && options.method !== 'POST' ? json(redactedRun) : response(404, { message: 'No record.', record: null }));
+    render(<MeasuredTab source="real" />);
+    await screen.findByTestId('real-evidence');
+    expect(screen.getByTestId('row-1')).toBeInTheDocument();
+    expect(request.mock.calls.filter(([path, options]) => path === '/api/run' && options?.method === 'POST')).toHaveLength(0);
+  });
+  it('renders the actual refused B comparison as refused in the full Real evidence', async () => {
+    const { refusedUiRun } = await import('../../test/real-ui-fixture.mjs');
+    const refused = await refusedUiRun();
+    expect(refused.measured.a.verdict).toBe('allowed');
+    expect(refused.measured.b.verdict).toBe('refused');
+    vi.spyOn(globalThis, 'fetch').mockImplementation((path, options = {}) => path === '/api/run' && options.method !== 'POST' ? json(refused) : response(404, { message: 'No record.', record: null }));
+    render(<MeasuredTab source="real" />);
+    await screen.findByText(/Different verdicts, observed in this run/);
+    fireEvent.click(screen.getByTestId('evtab-sequence'));
+    expect(screen.getByTestId('row-5')).toHaveAttribute('data-verdict', 'refused');
+    expect(screen.getByTestId('row-2')).toHaveAttribute('data-verdict', 'allowed');
+    expect(document.body.textContent).not.toContain('stub-only-access-token');
   });
   it('shows a structured incomplete failure, never a same-verdict conclusion', async () => {
     const run = { ...redactedRun, complete: false, error: { message: 'refused at the grant: the token endpoint did not issue a token; no tool verdict was measured.' }, measured: { sameVerdict: null, a: redactedRun.hops[0], b: null }, sequences: { A: [redactedRun.hops[0]], B: [] } };

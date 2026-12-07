@@ -73,6 +73,12 @@ test('Real mode makes fresh-token A and B sequences with only the declared read-
     const mockRun = await app.request('/api/run-observability?kind=mock');
     assert.equal(mockRun.body.record.source, 'mock', 'a new simulated chat is retrievable explicitly in Mock page mode');
     assert.equal((await app.request(`/api/run-observability?runId=${encodeURIComponent(run.id)}&kind=real`)).body.record, null, 'mode changes cleared the previous Real comparison');
+    for (const path of ['/api/recordings', '/api/recordings/capture', '/api/run/recordings']) assert.equal((await app.request(path)).status, 404, `${path} must not exist in this lab`);
+    assert.equal(stub.grants.length, 2); assert.equal(stub.calls.length, 3);
+    await app.request('/api/reset', { method: 'POST', body: '{}' });
+    assert.deepEqual((await app.request('/api/run')).body, { run: null });
+    assert.equal(stub.grants.length, 2, 'Reset and GET never rerun a Real comparison');
+    assert.equal(stub.calls.length, 3, 'Reset makes no Real tool call');
     await app.request('/api/reset', { method: 'POST', body: '{}' });
     assert.equal((await app.request('/api/run-observability')).body.record, null);
   });
