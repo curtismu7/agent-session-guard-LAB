@@ -33,7 +33,7 @@ describe('application shell and policy check', () => {
     expect(document.body).not.toHaveTextContent('AirGuard');
   });
   it('keeps both toggles in Story while a persisted Story session initializes', async () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation(() => Promise.resolve({ ok: true, json: async () => ({}) }));
+    vi.spyOn(globalThis, 'fetch').mockImplementation((path) => Promise.resolve({ ok: true, json: async () => path === '/api/info' ? info : {} }));
     localStorage.setItem('asg.story.view', 'story');
     render(<App />);
     await screen.findByTestId('story-root');
