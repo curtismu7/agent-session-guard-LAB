@@ -2,12 +2,13 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { PACKS, DEFAULT_PACK, renderText, toolResult } from '../server/src/tools.js';
-import { AIRLINE, findRetiredNames } from '../server/src/brand/airlineBrand.js';
+import { AIRLINE, findRetiredNames, flightNumber } from '../server/src/brand/airlineBrand.js';
 
 test('only the airline pack changes to the shared PingAir cast', () => {
   assert.equal(PACKS.airlines.org, AIRLINE.name);
   assert.equal(PACKS.airlines.internalDomain, `${AIRLINE.host}.example`);
   assert.equal(renderText('{{org}} at {{internalDomain}}', 'airlines'), `${AIRLINE.name} at ${AIRLINE.host}.example`);
+  assert.equal(PACKS.airlines.itinerary, `Flight ${flightNumber(104)}, seat 14A`);
   assert.deepEqual(findRetiredNames(JSON.stringify(PACKS.airlines)), []);
   assert.deepEqual(Object.fromEntries(Object.entries(PACKS).filter(([pack]) => pack !== 'airlines').map(([pack, values]) => [pack, values.org])), {
     finance: 'Example Bank', health: 'Example Health', retail: 'Example Retail',
