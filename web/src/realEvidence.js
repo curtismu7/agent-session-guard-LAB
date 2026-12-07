@@ -12,7 +12,7 @@ export function realRunEvidence(run) {
       from: record.kind === 'grant' ? 'bff' : 'agent', to: record.kind === 'grant' ? 'idp' : 'gateway',
       title: !reached ? `${record.kind === 'grant' ? 'Identity provider' : 'Gateway'} not reached · sequence ${record.sequence}`
         : record.kind === 'grant' && record.completed && record.verdict === 'granted' ? `Fresh token grant · sequence ${record.sequence}`
-          : record.kind === 'grant' ? `Token grant refused · sequence ${record.sequence}`
+          : record.kind === 'grant' ? `Token grant ${record.verdict === 'refused' ? 'refused' : 'unavailable'} · sequence ${record.sequence}`
             : `${TOOL[record.tool] || 'Read-only tool'} · sequence ${record.sequence}`,
       source: reached ? 'real' : 'not-run', mock: false, completed: record.completed,
       verdict: sharedVerdict(record.verdict), reason: record.failure || record.response?.upstreamMessage || record.kindLabel,

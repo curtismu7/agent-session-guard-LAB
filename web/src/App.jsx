@@ -60,10 +60,8 @@ export default function App() {
   };
   useEffect(() => {
     const choose = (event) => {
-      // Shared layout listeners run first. Tell them whether Story actually started so a
-      // rejected request cannot unfold the agent or close its full-screen evidence.
-      event.detail.accepted = false;
-      if (event.detail?.on === true) enterStory.current(event);
+      // Layout listens only for story:started, emitted after this request succeeds.
+      if (event.detail?.on === true) enterStory.current();
       else toggleStory(false, true);
     };
     window.addEventListener('story:view', choose);
@@ -92,8 +90,7 @@ export default function App() {
     // A saved Story is turned off rather than switching Real to Mock on a passive page load.
     if (source === 'real' && storyOn) toggleStory(false);
   }, [source, storyOn, toggleStory]);
-  enterStory.current = async (event) => {
-    if (event) event.detail.accepted = false;
+  enterStory.current = async () => {
     if (source === null) {
       toggleStory(false);
       return;
@@ -102,8 +99,6 @@ export default function App() {
     storyStarting.current = true;
     try {
       if (source === 'real') {
-        // Folding/full-screen changes happen only after the explicit mode switch succeeds.
-        if (event) event.detail.accepted = true;
         const switched = await mode('mock');
         if (!switched) {
           toggleStory(false, true);
@@ -113,6 +108,7 @@ export default function App() {
       }
       try { localStorage.setItem(storyKey('asg'), 'story'); } catch { /* storage blocked */ }
       storyActive.current = true; setStoryOn(true); setStoryKeyValue((n) => n + 1);
+      window.dispatchEvent(new Event('story:started'));
     } finally { storyStarting.current = false; }
   };
   const realHint = info?.realAvailable === false ? `Real is unavailable. Missing: ${info.realMissing?.join(', ') || 'valid settings'}. ${info.realHelp || ''}` : 'Real measures two read-only tools on an existing door.';

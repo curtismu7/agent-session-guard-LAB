@@ -17,6 +17,7 @@ describe('Real evidence presentation', () => {
       const hop = realRunEvidence({ hops: [grant] })[0];
       expect(hop.kind).toBe('identity-check');
       expect(hop.title).not.toContain('Fresh token grant');
+      expect(hop.title).toBe(grant.verdict === 'refused' ? 'Token grant refused · sequence A' : 'Token grant unavailable · sequence A');
     }
   });
   it('shows a connection failure as not reached, without claiming the upstream actor answered', () => {

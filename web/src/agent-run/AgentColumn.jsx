@@ -299,9 +299,9 @@ export default function AgentColumn({ agent, status = "ready", now, beat, starte
   }, [answerRequest]);
   // Story opens the agent (with or without a full-screen view); it does not move focus.
   useEffect(() => {
-    const story = (event) => { if (event.detail?.on && event.detail.accepted !== false) setFoldedRef.current(false, false); };
-    window.addEventListener("story:view", story);
-    return () => window.removeEventListener("story:view", story);
+    const story = () => setFoldedRef.current(false, false);
+    window.addEventListener("story:started", story);
+    return () => window.removeEventListener("story:started", story);
   }, []);
   const openHeld = () => { if (foldContext.onAnswer) foldContext.onAnswer(); else { setFolded(false, false); onAnswer?.(); requestAnimationFrame(focusBeat); } };
   const [state, label] = STATUS[status] || STATUS.ready;

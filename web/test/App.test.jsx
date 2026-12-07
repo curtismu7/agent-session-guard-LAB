@@ -186,6 +186,26 @@ describe('application shell and policy check', () => {
     expect(screen.getByTestId('run-observability')).toHaveTextContent('Simulated');
     expect(requests.filter(([path, method]) => path === '/api/run' && method === 'POST')).toHaveLength(0);
   });
+  it('confirms Story to layout only after the requested Real-to-Mock switch succeeds', async () => {
+    let switchSucceeded = false;
+    vi.spyOn(globalThis, 'fetch').mockImplementation((path) => {
+      if (path === '/api/mode') return Promise.resolve().then(() => { switchSucceeded = true; return { ok: true, json: async () => ({ source: 'mock', sessionRevision: 1 }) }; });
+      return Promise.resolve({ ok: true, json: async () => path === '/api/info'
+        ? { ...info, source: 'real', realAvailable: true, sessionRevision: 0 }
+        : path.startsWith('/api/run-observability') ? { record: null } : {} });
+    });
+    const confirmed = [];
+    const started = () => confirmed.push(switchSucceeded);
+    window.addEventListener('story:started', started);
+    try {
+      render(<App />);
+      await waitFor(() => expect(screen.getByTestId('mode-real')).toHaveAttribute('aria-pressed', 'true'));
+      fireEvent.click(screen.getAllByTestId('story-toggle-story')[0]);
+      expect(confirmed).toEqual([]);
+      await screen.findByTestId('story-root');
+      expect(confirmed).toEqual([true]);
+    } finally { window.removeEventListener('story:started', started); }
+  });
   it('adopts the mode-change revision even when the evaluator is unchanged', async () => {
     let revision = 0;
     const requests = [];
