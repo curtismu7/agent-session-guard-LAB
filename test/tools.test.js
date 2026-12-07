@@ -9,6 +9,7 @@ test('only the airline pack changes to the shared PingAir cast', () => {
   assert.equal(PACKS.airlines.internalDomain, `${AIRLINE.host}.example`);
   assert.equal(renderText('{{org}} at {{internalDomain}}', 'airlines'), `${AIRLINE.name} at ${AIRLINE.host}.example`);
   assert.equal(PACKS.airlines.itinerary, `Flight ${flightNumber(104)}, seat 14A`);
+  assert.ok(PACKS.airlines.itinerary.startsWith('Flight PGA'));
   assert.deepEqual(findRetiredNames(JSON.stringify(PACKS.airlines)), []);
   assert.deepEqual(Object.fromEntries(Object.entries(PACKS).filter(([pack]) => pack !== 'airlines').map(([pack, values]) => [pack, values.org])), {
     finance: 'Example Bank', health: 'Example Health', retail: 'Example Retail',
