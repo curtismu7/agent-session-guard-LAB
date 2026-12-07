@@ -12,10 +12,10 @@ Never start the saved interactive Story in Real, because Story requires Mock.
 4. Manual Story entry while Real is active keeps the existing switch-to-Mock behavior and simulated-Mock notice.
 
 ## Unhappy paths
-- Story entry is ignored while `/api/info` is pending or failed because Story must not bypass the explicit Real-to-Mock switch with an unknown mode.
-- The Real restore effect exits a saved Story and clears its preference; Story never mounts with a known Real source. No passive mode-switch POST occurs.
+- Story entry is ignored while `/api/info` is pending or failed because Story must not bypass the explicit Real-to-Mock switch with an unknown mode. Both controls return to Demo; a second click after Real resolves still follows the explicit switch.
+- The Real restore effect exits a saved Story and clears its preference; Story mounts only for confirmed Mock, never while unknown or in Real. No passive mode-switch POST occurs.
 - Restoring Story in Mock does not clear it or issue a mode-switch POST.
-- If `/api/info` fails, the unknown mode does not clear a saved Story or issue a mode-switch POST.
+- If `/api/info` fails, the unknown mode does not clear a saved Story or issue a mode-switch POST. Story stays unmounted until a Mock response; manual Demo remains available to leave the saved selection.
 
 ## Out of scope
 Live Real calls or tenant inspection; changing vendored Story/TopMenu code; changing manual Story entry, other UI, doors, environment names, or deployment. The alternative automatic reload-to-Mock switch is not used because it changes the Real page configuration on a passive reload.

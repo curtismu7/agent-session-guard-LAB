@@ -33,7 +33,7 @@ describe('application shell and policy check', () => {
     expect(document.body).not.toHaveTextContent('AirGuard');
   });
   it('keeps both toggles in Story while a persisted Story session initializes', async () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation(() => Promise.resolve({ ok: true, json: async () => ({}) }));
+    vi.spyOn(globalThis, 'fetch').mockImplementation((path) => Promise.resolve({ ok: true, json: async () => path === '/api/info' ? info : {} }));
     localStorage.setItem('asg.story.view', 'story');
     render(<App />);
     await screen.findByTestId('story-root');
@@ -70,12 +70,13 @@ describe('application shell and policy check', () => {
     render(<App />);
 
     await screen.findByText('Information unavailable');
-    await screen.findByTestId('story-root');
+    await waitFor(() => expect(screen.getAllByTestId('story-toggle-story')).toHaveLength(2));
+    expect(screen.queryByTestId('story-root')).not.toBeInTheDocument();
     expect(localStorage.getItem('asg.story.view')).toBe('story');
     expect(screen.getAllByTestId('story-toggle-story').every((toggle) => toggle.getAttribute('aria-pressed') === 'true')).toBe(true);
     expect(requests.some(([path, method]) => path === '/api/mode' && method === 'POST')).toBe(false);
   });
-  it('does not enter Story before startup information resolves', async () => {
+  it('rejects a pending manual Story request without entering after Real resolves, including ?story=1', async () => {
     let resolveInfo;
     const requests = [];
     vi.spyOn(globalThis, 'fetch').mockImplementation((path, options = {}) => {
@@ -84,15 +85,25 @@ describe('application shell and policy check', () => {
       if (path === '/api/mode') return Promise.resolve({ ok: true, json: async () => ({ source: 'mock', sessionRevision: 1 }) });
       return Promise.resolve({ ok: true, json: async () => ({}) });
     });
+    localStorage.setItem('asg.story.view', 'demo');
+    window.history.replaceState(null, '', '/?story=1');
     render(<App />);
+    await waitFor(() => expect(screen.getAllByTestId('story-toggle-story').every((toggle) => toggle.getAttribute('aria-pressed') === 'true')).toBe(true));
+    expect(screen.queryByTestId('story-root')).not.toBeInTheDocument();
     fireEvent.click(screen.getAllByTestId('story-toggle-story')[0]);
 
-    expect(localStorage.getItem('asg.story.view')).not.toBe('story');
+    await waitFor(() => expect(screen.getAllByTestId('story-toggle-demo')).toHaveLength(2));
+    expect(screen.getAllByTestId('story-toggle-demo').every((toggle) => toggle.getAttribute('aria-pressed') === 'true')).toBe(true);
+    expect(localStorage.getItem('asg.story.view')).toBe('demo');
     expect(screen.queryByTestId('story-root')).not.toBeInTheDocument();
     expect(requests.some(([path]) => path === '/api/mode')).toBe(false);
     resolveInfo();
     await waitFor(() => expect(screen.getByTestId('mode-real')).toHaveAttribute('aria-pressed', 'true'));
-    expect(localStorage.getItem('asg.story.view')).not.toBe('story');
+    expect(localStorage.getItem('asg.story.view')).toBe('demo');
+    expect(window.location.search).toBe('');
+    expect(screen.queryByTestId('story-root')).not.toBeInTheDocument();
+    expect(screen.getAllByTestId('story-toggle-demo').every((toggle) => toggle.getAttribute('aria-pressed') === 'true')).toBe(true);
+    expect(requests.some(([path]) => path === '/api/mode')).toBe(false);
     fireEvent.click(screen.getAllByTestId('story-toggle-story')[0]);
     await waitFor(() => expect(requests.some(([path, method]) => path === '/api/mode' && method === 'POST')).toBe(true));
   });
@@ -105,7 +116,6 @@ describe('application shell and policy check', () => {
         : path.startsWith('/api/run-observability') ? { record: null } : {} });
     });
     localStorage.setItem('asg.story.view', 'story');
-    localStorage.setItem('asg-mode-seen-real', '1');
     render(<App />);
 
     await waitFor(() => expect(screen.getByTestId('mode-real')).toHaveAttribute('aria-pressed', 'true'));
