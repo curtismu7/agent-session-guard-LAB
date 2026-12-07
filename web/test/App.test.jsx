@@ -236,6 +236,290 @@ describe('application shell and policy check', () => {
       expect(screen.getByTestId('mode-mock')).toHaveAttribute('aria-pressed', 'true');
     } finally { window.removeEventListener('story:started', started); }
   });
+  it('a direct desktop Mock choice cancels a saved Story before delayed info resolves', async () => {
+    let finishInfo;
+    const started = vi.fn();
+    vi.spyOn(globalThis, 'fetch').mockImplementation((path) => {
+      if (path === '/api/info') return new Promise((resolve) => { finishInfo = () => resolve({ ok: true, json: async () => ({ ...info, source: 'real', realAvailable: true, sessionRevision: 0 }) }); });
+      return Promise.resolve({ ok: true, json: async () => path === '/api/mode'
+        ? { source: 'mock', sessionRevision: 1 }
+        : path.startsWith('/api/run-observability') ? { record: null } : {} });
+    });
+    window.addEventListener('story:started', started);
+    try {
+      localStorage.setItem('asg.story.view', 'story');
+      render(<App />);
+      await waitFor(() => expect(screen.getByTestId('mode-mock')).toHaveAttribute('aria-pressed', 'false'));
+      fireEvent.click(screen.getByTestId('mode-mock'));
+      await waitFor(() => expect(screen.getByTestId('mode-mock')).toHaveAttribute('aria-pressed', 'true'));
+      expect(screen.queryByTestId('story-root')).not.toBeInTheDocument();
+      await waitFor(() => expect(screen.getAllByTestId('story-toggle-demo').every((toggle) => toggle.getAttribute('aria-pressed') === 'true')).toBe(true));
+      expect(localStorage.getItem('asg.story.view')).toBe('demo');
+      finishInfo();
+      await waitFor(() => expect(screen.getByTestId('vertical-select')).toBeInTheDocument());
+      expect(screen.getByTestId('mode-mock')).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.queryByTestId('story-root')).not.toBeInTheDocument();
+      expect(started).not.toHaveBeenCalled();
+    } finally { window.removeEventListener('story:started', started); }
+  });
+  it('replays the latest queued Story when storage is blocked', async () => {
+    let finishSwitch;
+    const setItem = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (key, value) {
+      if (key === 'asg.story.view') throw new Error('Storage blocked');
+      setItem.call(this, key, value);
+    });
+    vi.spyOn(globalThis, 'fetch').mockImplementation((path) => {
+      if (path === '/api/mode') return new Promise((resolve) => { finishSwitch = () => resolve({ ok: true, json: async () => ({ source: 'mock', sessionRevision: 1 }) }); });
+      return Promise.resolve({ ok: true, json: async () => path === '/api/info'
+        ? { ...info, source: 'real', realAvailable: true, sessionRevision: 0 }
+        : path.startsWith('/api/run-observability') ? { record: null } : {} });
+    });
+    const started = vi.fn();
+    window.addEventListener('story:started', started);
+    try {
+      render(<App />);
+      await waitFor(() => expect(screen.getByTestId('mode-real')).toHaveAttribute('aria-pressed', 'true'));
+      fireEvent.click(screen.getAllByTestId('story-toggle-story')[0]);
+      await waitFor(() => expect(finishSwitch).toBeTypeOf('function'));
+      fireEvent.click(screen.getAllByTestId('story-toggle-demo')[0]);
+      await waitFor(() => expect(screen.getAllByTestId('story-toggle-demo').every((toggle) => toggle.getAttribute('aria-pressed') === 'true')).toBe(true));
+      fireEvent.click(screen.getAllByTestId('story-toggle-story')[0]);
+      finishSwitch();
+      await screen.findByTestId('story-root');
+      expect(screen.getByTestId('mode-mock')).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByTestId('story-mock-notice')).toHaveTextContent('simulated Mock run');
+      expect(started).toHaveBeenCalledTimes(1);
+    } finally { window.removeEventListener('story:started', started); }
+  });
+  it('enters Story after a newer Story click follows a pending Demo choice', async () => {
+    let finishSwitch;
+    vi.spyOn(globalThis, 'fetch').mockImplementation((path) => {
+      if (path === '/api/mode') return new Promise((resolve) => { finishSwitch = () => resolve({ ok: true, json: async () => ({ source: 'mock', sessionRevision: 1 }) }); });
+      return Promise.resolve({ ok: true, json: async () => path === '/api/info'
+        ? { ...info, source: 'real', realAvailable: true, sessionRevision: 0 }
+        : path.startsWith('/api/run-observability') ? { record: null } : {} });
+    });
+    const started = vi.fn();
+    window.addEventListener('story:started', started);
+    try {
+      render(<App />);
+      await waitFor(() => expect(screen.getByTestId('mode-real')).toHaveAttribute('aria-pressed', 'true'));
+      fireEvent.click(screen.getAllByTestId('story-toggle-story')[0]);
+      await waitFor(() => expect(finishSwitch).toBeTypeOf('function'));
+      fireEvent.click(screen.getAllByTestId('story-toggle-demo')[0]);
+      // Both remounted toggles passively announce Demo before the newer explicit Story click.
+      await waitFor(() => expect(screen.getAllByTestId('story-toggle-demo').every((toggle) => toggle.getAttribute('aria-pressed') === 'true')).toBe(true));
+      fireEvent.click(screen.getAllByTestId('story-toggle-story')[0]);
+      expect(document.querySelector('.agentcol')?.classList.contains('agentcol--story')).not.toBe(true);
+      finishSwitch();
+      await screen.findByTestId('story-root');
+      expect(localStorage.getItem('asg.story.view')).toBe('story');
+      expect(started).toHaveBeenCalledTimes(1);
+      expect(screen.getByTestId('mode-mock')).toHaveAttribute('aria-pressed', 'true');
+      await waitFor(() => expect(screen.getByTestId('story-mock-notice')).toHaveTextContent('simulated Mock run'));
+    } finally { window.removeEventListener('story:started', started); }
+  });
+  it('a direct Mock choice cancels a queued Story re-entry before the abandoned Story response arrives', async () => {
+    const switches = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation((path) => {
+      if (path === '/api/mode') return new Promise((resolve) => { switches.push(() => resolve({ ok: true, json: async () => ({ source: 'mock', sessionRevision: 1 }) })); });
+      return Promise.resolve({ ok: true, json: async () => path === '/api/info'
+        ? { ...info, source: 'real', realAvailable: true, sessionRevision: 0 }
+        : path.startsWith('/api/run-observability') ? { record: null } : {} });
+    });
+    const started = vi.fn();
+    window.addEventListener('story:started', started);
+    try {
+      render(<App />);
+      await waitFor(() => expect(screen.getByTestId('mode-real')).toHaveAttribute('aria-pressed', 'true'));
+      fireEvent.click(screen.getAllByTestId('story-toggle-story')[0]);
+      await waitFor(() => expect(switches).toHaveLength(1));
+      window.dispatchEvent(new CustomEvent('story:view', { detail: { on: false } }));
+      fireEvent.click(screen.getByTestId('mode-mock'));
+      await waitFor(() => expect(switches).toHaveLength(2));
+      switches[1]();
+      await waitFor(() => expect(screen.getByTestId('mode-mock')).toHaveAttribute('aria-pressed', 'true'));
+      switches[0]();
+      await waitFor(() => expect(screen.getByTestId('mode-mock')).toHaveAttribute('aria-pressed', 'true'));
+      await waitFor(() => expect(localStorage.getItem('asg.story.view')).toBe('demo'));
+      expect(screen.queryByTestId('story-root')).not.toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByTestId('story-mock-notice')).not.toBeInTheDocument());
+      expect(started).not.toHaveBeenCalled();
+    } finally { window.removeEventListener('story:started', started); }
+  });
+  // The mode controls ignore a repeat of their currently selected mode until a response
+  // changes it, so two opposite direct requests cannot both remain outstanding from this UI.
+  it('reports a failed latest direct mode choice instead of silently discarding its error', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation((path) => Promise.resolve({ ok: path !== '/api/mode', json: async () => path === '/api/info'
+      ? { ...info, source: 'real', realAvailable: true, sessionRevision: 0 }
+      : path === '/api/mode' ? { message: 'Direct switch unavailable' }
+        : path.startsWith('/api/run-observability') ? { record: null } : {} }));
+    render(<App />);
+    await waitFor(() => expect(screen.getByTestId('mode-real')).toHaveAttribute('aria-pressed', 'true'));
+    fireEvent.click(screen.getByTestId('mode-mock'));
+    await screen.findByRole('alert');
+    expect(screen.getByRole('alert')).toHaveTextContent('Direct switch unavailable');
+    expect(screen.getByTestId('mode-real')).toHaveAttribute('aria-pressed', 'true');
+  });
+  it('does not restore older info mode and revision after a direct switch succeeds', async () => {
+    let finishInfo;
+    let revision = -1;
+    vi.spyOn(globalThis, 'fetch').mockImplementation((path, options = {}) => {
+      if (path === '/api/info') return new Promise((resolve) => { finishInfo = () => resolve({ ok: true, json: async () => ({ ...info, source: 'real', realAvailable: true, sessionRevision: 0 }) }); });
+      if (path === '/api/chat') revision = JSON.parse(options.body).sessionRevision;
+      return Promise.resolve({ ok: true, json: async () => path === '/api/mode' ? { source: 'mock', sessionRevision: 7 }
+        : path === '/api/chat' ? { sessionRevision: 7, run: { id: 'fresh-mock', hops: [], question: 'simulated' } }
+          : path.startsWith('/api/run-observability') ? { record: null } : {} });
+    });
+    render(<App />);
+    await waitFor(() => expect(screen.getByTestId('mode-mock')).not.toHaveAttribute('aria-disabled', 'true'));
+    fireEvent.click(screen.getByTestId('mode-mock'));
+    await waitFor(() => expect(screen.getByTestId('mode-mock')).toHaveAttribute('aria-pressed', 'true'));
+    finishInfo();
+    await waitFor(() => expect(screen.getByTestId('vertical-select')).toBeInTheDocument());
+    expect(screen.getByTestId('mode-mock')).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.change(screen.getByTestId('composer-input'), { target: { value: 'Verify me' } });
+    fireEvent.click(screen.getByTestId('composer-send'));
+    await waitFor(() => expect(revision).toBe(7));
+  });
+
+  it('an explicit Story waits for a pending direct Real choice and confirms Mock before mounting', async () => {
+    let finishReal;
+    let finishMock;
+    const requests = [];
+    const started = vi.fn();
+    window.addEventListener('story:started', started);
+    vi.spyOn(globalThis, 'fetch').mockImplementation((path, options = {}) => {
+      requests.push([path, options.body]);
+      if (path === '/api/mode' && options.body.includes('real')) return new Promise((resolve) => {
+        finishReal = () => resolve({ ok: true, json: async () => ({ source: 'real', sessionRevision: 1 }) });
+      });
+      if (path === '/api/mode') return new Promise((resolve) => {
+        finishMock = () => resolve({ ok: true, json: async () => ({ source: 'mock', sessionRevision: 2 }) });
+      });
+      if (path === '/api/info') return Promise.resolve({ ok: true, json: async () => ({ ...info, realAvailable: true, sessionRevision: 0 }) });
+      return Promise.resolve({ ok: true, json: async () => path.startsWith('/api/run-observability') ? { record: null } : {} });
+    });
+    render(<App />);
+    await waitFor(() => expect(screen.getByTestId('mode-mock')).toHaveAttribute('aria-pressed', 'true'));
+    fireEvent.click(screen.getByTestId('mode-real'));
+    await waitFor(() => expect(finishReal).toBeTypeOf('function'));
+    fireEvent.click(screen.getAllByTestId('story-toggle-story')[0]);
+    expect(screen.queryByTestId('story-root')).not.toBeInTheDocument();
+    finishReal();
+    await vi.waitFor(() => expect(finishMock).toBeTypeOf('function'));
+    expect(screen.queryByTestId('story-root')).not.toBeInTheDocument();
+    finishMock();
+    await screen.findByTestId('story-root');
+    await vi.waitFor(() => expect(requests.filter(([path]) => path === '/api/mode').map(([, body]) => JSON.parse(body).source)).toEqual(['real', 'mock']));
+    expect(screen.getByTestId('mode-mock')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('story-mock-notice')).toHaveTextContent('simulated Mock run');
+    expect(started).toHaveBeenCalledTimes(1);
+    window.removeEventListener('story:started', started);
+  });
+  it('a late Story-to-Mock response cannot overwrite a newer direct Real choice after Mock legitimately settled first', async () => {
+    const switches = [];
+    const requests = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation((path, options = {}) => {
+      requests.push([path, options.body]);
+      if (path === '/api/mode') return new Promise((resolve) => { switches.push(() => resolve({ ok: true, json: async () => ({ source: options.body.includes('real') ? 'real' : 'mock', sessionRevision: 2 }) })); });
+      if (path === '/api/chat') return Promise.resolve({ ok: true, json: async () => ({ sessionRevision: JSON.parse(options.body).sessionRevision, run: { id: 'direct-real-check', hops: [], question: 'simulated' } }) });
+      return Promise.resolve({ ok: true, json: async () => path === '/api/info'
+        ? { ...info, source: 'real', realAvailable: true, sessionRevision: 0 }
+        : path.startsWith('/api/run-observability') ? { record: null } : {} });
+    });
+    render(<App />);
+    await waitFor(() => expect(screen.getByTestId('mode-real')).toHaveAttribute('aria-pressed', 'true'));
+    fireEvent.click(screen.getAllByTestId('story-toggle-story')[0]);
+    await waitFor(() => expect(switches).toHaveLength(1));
+    window.dispatchEvent(new CustomEvent('story:view', { detail: { on: false } }));
+    fireEvent.click(screen.getByTestId('mode-mock'));
+    switches[1]();
+    await waitFor(() => expect(screen.getByTestId('mode-mock')).toHaveAttribute('aria-pressed', 'true'));
+    fireEvent.click(screen.getByTestId('mode-real'));
+    switches[2]();
+    await waitFor(() => expect(screen.getByTestId('mode-real')).toHaveAttribute('aria-pressed', 'true'));
+    expect(requests.filter(([path]) => path === '/api/mode')).toHaveLength(3);
+    switches[0]();
+    await waitFor(() => expect(localStorage.getItem('asg.story.view')).toBe('demo'));
+    expect(screen.getByTestId('mode-real')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByTestId('story-root')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('story-mock-notice')).not.toBeInTheDocument();
+    const chatBefore = requests.filter(([path]) => path === '/api/chat').length;
+    fireEvent.change(screen.getByTestId('composer-input'), { target: { value: 'Verify me' } });
+    fireEvent.click(screen.getByTestId('composer-send'));
+    await waitFor(() => expect(requests.filter(([path]) => path === '/api/chat').length).toBe(chatBefore + 1));
+    expect(JSON.parse(requests.filter(([path]) => path === '/api/chat').at(-1)[1]).sessionRevision).toBe(2);
+  });
+  it('an abandoned failed Story switch leaves no stale alert after the queued Story is canceled', async () => {
+    let failSwitch;
+    vi.spyOn(globalThis, 'fetch').mockImplementation((path) => {
+      if (path === '/api/mode') return new Promise((resolve) => { failSwitch = () => resolve({ ok: false, json: async () => ({ message: 'stale switch unavailable' }) }); });
+      return Promise.resolve({ ok: true, json: async () => path === '/api/info'
+        ? { ...info, source: 'real', realAvailable: true, sessionRevision: 0 }
+        : path.startsWith('/api/run-observability') ? { record: null } : {} });
+    });
+    render(<App />);
+    await waitFor(() => expect(screen.getByTestId('mode-real')).toHaveAttribute('aria-pressed', 'true'));
+    fireEvent.click(screen.getAllByTestId('story-toggle-story')[0]);
+    await waitFor(() => expect(failSwitch).toBeTypeOf('function'));
+    fireEvent.click(screen.getAllByTestId('story-toggle-demo')[0]);
+    fireEvent.click(screen.getAllByTestId('story-toggle-story')[0]);
+    fireEvent.click(screen.getAllByTestId('story-toggle-demo')[0]);
+    failSwitch();
+    await waitFor(() => expect(localStorage.getItem('asg.story.view')).toBe('demo'));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('story-root')).not.toBeInTheDocument();
+    expect(screen.getByTestId('mode-real')).toHaveAttribute('aria-pressed', 'true');
+  });
+  it('an explicit Demo choice removes the Story-only Mock notice', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation((path) => Promise.resolve({ ok: true, json: async () => path === '/api/info'
+      ? { ...info, source: 'real', realAvailable: true, sessionRevision: 0 }
+      : path === '/api/mode' ? { source: 'mock', sessionRevision: 1 }
+        : path.startsWith('/api/run-observability') ? { record: null } : {} }));
+    render(<App />);
+    await waitFor(() => expect(screen.getByTestId('mode-real')).toHaveAttribute('aria-pressed', 'true'));
+    fireEvent.click(screen.getAllByTestId('story-toggle-story')[0]);
+    await screen.findByTestId('story-root');
+    expect(screen.getByTestId('story-mock-notice')).toHaveTextContent('simulated Mock run');
+    fireEvent.click(screen.getAllByTestId('story-toggle-demo')[0]);
+    expect(screen.queryByTestId('story-mock-notice')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('story-root')).not.toBeInTheDocument();
+  });
+  it('a failed original switch clears a stale error before the queued Story confirms Mock itself', async () => {
+    let failSwitch;
+    let confirmSecondSwitch;
+    const modeRequests = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation((path) => {
+      if (path === '/api/mode') {
+        modeRequests.push(path);
+        if (modeRequests.length === 1) return new Promise((resolve) => { failSwitch = () => resolve({ ok: false, json: async () => ({ message: 'switch unavailable' }) }); });
+        return new Promise((resolve) => { confirmSecondSwitch = () => resolve({ ok: true, json: async () => ({ source: 'mock', sessionRevision: 1 }) }); });
+      }
+      return Promise.resolve({ ok: true, json: async () => path === '/api/info'
+        ? { ...info, source: 'real', realAvailable: true, sessionRevision: 0 }
+        : path.startsWith('/api/run-observability') ? { record: null } : {} });
+    });
+    const started = vi.fn();
+    window.addEventListener('story:started', started);
+    try {
+      render(<App />);
+      await waitFor(() => expect(screen.getByTestId('mode-real')).toHaveAttribute('aria-pressed', 'true'));
+      fireEvent.click(screen.getAllByTestId('story-toggle-story')[0]);
+      await waitFor(() => expect(failSwitch).toBeTypeOf('function'));
+      fireEvent.click(screen.getAllByTestId('story-toggle-demo')[0]);
+      fireEvent.click(screen.getAllByTestId('story-toggle-story')[0]);
+      failSwitch();
+      await waitFor(() => expect(modeRequests).toHaveLength(2));
+      expect(screen.queryByTestId('story-root')).not.toBeInTheDocument();
+      confirmSecondSwitch();
+      await screen.findByTestId('story-root');
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(screen.getByTestId('story-mock-notice')).toHaveTextContent('simulated Mock run');
+      expect(started).toHaveBeenCalledTimes(1);
+    } finally { window.removeEventListener('story:started', started); }
+  });
   it('a late Story request cannot override the app’s explicit Demo exit event', async () => {
     let finishStory;
     vi.spyOn(globalThis, 'fetch').mockImplementation((path) => {
