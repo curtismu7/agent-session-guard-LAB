@@ -35,7 +35,11 @@ export default function App() {
   const storyStarting = useRef(false);
   const [storyNotice, setStoryNotice] = useState('');
   const enterStory = useRef(() => {});
-  const load = async () => { const r = await get('/api/info'); if (r.ok) { setInfo(r.data); setSource(r.data.source); setSessionRevision(r.data.sessionRevision || 0); } else setError(r.data.message); };
+  const load = async () => {
+    const r = await get('/api/info');
+    if (r.ok) { setInfo(r.data); setSource(r.data.source); setSessionRevision(r.data.sessionRevision || 0); }
+    else { if (storyActive.current) toggleStory(false, true); setError(r.data.message); }
+  };
   useEffect(() => { load(); }, []);
   useEffect(() => { if (theme === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = theme; localStorage.setItem('asg-theme', theme); }, [theme]);
   useEffect(() => { applyFontSize(fontSize); }, [fontSize]);
@@ -56,21 +60,29 @@ export default function App() {
   };
   useEffect(() => {
     const choose = (event) => {
-      if (event.detail?.on === true) enterStory.current();
+      // Shared layout listeners run first. Tell them whether Story actually started so a
+      // rejected request cannot unfold the agent or close its full-screen evidence.
+      event.detail.accepted = false;
+      if (event.detail?.on === true) enterStory.current(event);
+      else toggleStory(false, true);
     };
     window.addEventListener('story:view', choose);
     return () => window.removeEventListener('story:view', choose);
   }, []);
-  const toggleStory = useCallback((on) => {
+  const toggleStory = useCallback((on, explicit = false) => {
     const leaving = storyActive.current && !on;
     storyActive.current = on;
     setStoryOn(on);
-    if (!leaving) return;
-    // Exit resynchronizes both responsive toggles from the shared Demo preference.
-    try { localStorage.setItem(storyKey('asg'), 'demo'); } catch { /* storage blocked */ }
-    setStoryKeyValue((n) => n + 1);
-    const url = new URL(window.location.href); url.searchParams.delete('story');
-    window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+    // An unchanged initial Demo announcement is not a new choice: remounting it would loop.
+    // A rejected saved Story or explicit Demo choice still clears storage before mode selection.
+    const savedStory = readView('asg') === 'story';
+    if (!on && !leaving && !explicit && !savedStory) return;
+    if (!on) {
+      try { localStorage.setItem(storyKey('asg'), 'demo'); } catch { /* storage blocked */ }
+      const url = new URL(window.location.href); url.searchParams.delete('story');
+      window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+    }
+    if (leaving || savedStory || explicit) setStoryKeyValue((n) => n + 1);
   }, []);
   const syncStoryToggle = useCallback((on) => {
     // StoryToggle also reports its restored choice on mount; only its explicit event enters Story.
@@ -80,23 +92,21 @@ export default function App() {
     // A saved Story is turned off rather than switching Real to Mock on a passive page load.
     if (source === 'real' && storyOn) toggleStory(false);
   }, [source, storyOn, toggleStory]);
-  enterStory.current = async () => {
+  enterStory.current = async (event) => {
+    if (event) event.detail.accepted = false;
     if (source === null) {
-      storyActive.current = false; setStoryOn(false);
-      try { localStorage.setItem(storyKey('asg'), 'demo'); } catch { /* storage blocked */ }
-      setStoryKeyValue((n) => n + 1);
-      const url = new URL(window.location.href); url.searchParams.delete('story');
-      window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+      toggleStory(false);
       return;
     }
     if (storyStarting.current) return;
     storyStarting.current = true;
     try {
       if (source === 'real') {
+        // Folding/full-screen changes happen only after the explicit mode switch succeeds.
+        if (event) event.detail.accepted = true;
         const switched = await mode('mock');
         if (!switched) {
-          try { localStorage.setItem(storyKey('asg'), 'demo'); } catch { /* storage blocked */ }
-          storyActive.current = false; setStoryOn(false); setStoryKeyValue((n) => n + 1);
+          toggleStory(false, true);
           return;
         }
         setStoryNotice('Story is using this lab’s simulated Mock run. Its Play for me actions run only in Mock.');
@@ -106,8 +116,9 @@ export default function App() {
     } finally { storyStarting.current = false; }
   };
   const realHint = info?.realAvailable === false ? `Real is unavailable. Missing: ${info.realMissing?.join(', ') || 'valid settings'}. ${info.realHelp || ''}` : 'Real measures two read-only tools on an existing door.';
-  const navigation = <><div className="app-mode-mobile"><span className="kicker">Mode</span><span className="seg" role="group" aria-label="Mode"><button type="button" data-testid="mode-mock-mobile" aria-pressed={source !== 'real'} aria-disabled={storyOn || undefined} title={storyOn ? 'Story uses the simulated Mock run in this lab.' : undefined} onClick={() => !storyOn && source !== 'mock' && mode('mock')}>Mock</button><button type="button" data-testid="mode-real-mobile" aria-pressed={source === 'real'} aria-disabled={storyOn || (info ? info.realAvailable === false : false)} title={storyOn ? 'Story uses the simulated Mock run in this lab.' : info?.realAvailable === false ? realHint : undefined} onClick={() => !storyOn && info?.realAvailable && source !== 'real' && mode('real')}>Real{info?.realAvailable === false ? ' 🔒' : ''}</button></span></div><nav className="shell-nav sheet__nav" aria-label="Sections">{[['agent', 'Agent chat'], ['policy', 'Policy check'], ['measured', 'Measured'], ['guide', 'Guide']].map(([id, label]) => <a href={`#${id}`} key={id} aria-current={section === id ? 'page' : undefined} onClick={(event) => { event.preventDefault(); goFromMenu(id); }}>{label}</a>)}</nav><div className="app-story-mobile"><StoryToggle key={`mobile-${storyKeyValue}`} prefix="asg" onChange={syncStoryToggle} /></div></>;
-  return <div className={`app ${presenter ? 'presenter' : ''}`}><a className="skip-link" href="#main">Skip to content</a><header className="shell-bar"><div className="shell-brand"><span className="brand-mark" aria-hidden="true">◆</span><span className="shell-brand__text"><h1>Agent session guard</h1><span className="shell-brand__tag">Session-aware agent policy</span></span></div><TopMenu mode={{ value: source === 'real' ? 'real' : 'mock', onChange: (value) => { if (!storyOn) mode(value); }, realAvailable: info ? info.realAvailable : null, realHint }} vertical={{ value: pack, options: info?.packs || [], onChange: changePack }} theme={{ value: theme, onChange: setTheme }} fontSize={{ value: fontSize, onChange: setFontSize }} present={{ active: presenter, onToggle: () => setPresenter((old) => !old), label: 'Presenter (Alt+P)' }} talkTrack={{ active: talk, onToggle: () => setTalk((old) => !old) }} help={{ onClick: () => setHelp(true) }} version="0.1.0" onReset={reset} extra={<StoryToggle key={storyKeyValue} prefix="asg" onChange={syncStoryToggle} />}>{navigation}</TopMenu></header>
+  const storyLocksMode = storyOn && source === 'mock';
+  const navigation = <><div className="app-mode-mobile"><span className="kicker">Mode</span><span className="seg" role="group" aria-label="Mode"><button type="button" data-testid="mode-mock-mobile" aria-pressed={source === 'mock'} aria-disabled={storyLocksMode || undefined} title={storyLocksMode ? 'Story uses the simulated Mock run in this lab.' : undefined} onClick={() => !storyLocksMode && storyOn && source === null ? toggleStory(false, true) : !storyLocksMode && source !== 'mock' && mode('mock')}>Mock</button><button type="button" data-testid="mode-real-mobile" aria-pressed={source === 'real'} aria-disabled={storyLocksMode || (info ? info.realAvailable === false : false)} title={storyLocksMode ? 'Story uses the simulated Mock run in this lab.' : info?.realAvailable === false ? realHint : undefined} onClick={() => !storyLocksMode && info?.realAvailable && source !== 'real' && mode('real')}>Real{info?.realAvailable === false ? ' 🔒' : ''}</button></span></div><nav className="shell-nav sheet__nav" aria-label="Sections">{[['agent', 'Agent chat'], ['policy', 'Policy check'], ['measured', 'Measured'], ['guide', 'Guide']].map(([id, label]) => <a href={`#${id}`} key={id} aria-current={section === id ? 'page' : undefined} onClick={(event) => { event.preventDefault(); goFromMenu(id); }}>{label}</a>)}</nav><div className="app-story-mobile"><StoryToggle key={`mobile-${storyKeyValue}`} prefix="asg" onChange={syncStoryToggle} /></div></>;
+  return <div className={`app ${presenter ? 'presenter' : ''}`}><a className="skip-link" href="#main">Skip to content</a><header className="shell-bar"><div className="shell-brand"><span className="brand-mark" aria-hidden="true">◆</span><span className="shell-brand__text"><h1>Agent session guard</h1><span className="shell-brand__tag">Session-aware agent policy</span></span></div><TopMenu mode={{ value: source || 'unknown', onChange: (value) => { if (!storyLocksMode) mode(value); }, realAvailable: info ? info.realAvailable : null, realHint }} vertical={{ value: pack, options: info?.packs || [], onChange: changePack }} theme={{ value: theme, onChange: setTheme }} fontSize={{ value: fontSize, onChange: setFontSize }} present={{ active: presenter, onToggle: () => setPresenter((old) => !old), label: 'Presenter (Alt+P)' }} talkTrack={{ active: talk, onToggle: () => setTalk((old) => !old) }} help={{ onClick: () => setHelp(true) }} version="0.1.0" onReset={reset} extra={<StoryToggle key={storyKeyValue} prefix="asg" onChange={syncStoryToggle} />}>{navigation}</TopMenu></header>
     {error && <div className="page-error notice" data-tone="error" role="alert"><p className="notice__body">{error}</p></div>}
     {storyNotice && <p className="notice story-mode-notice" role="status" data-testid="story-mock-notice">{storyNotice}</p>}
     <main id="main">{section === 'agent' && <AgentRunTab pack={pack} prompts={info?.chips?.map((chip) => chip.text) || []} evaluator={evaluator} onEvaluator={setEvaluator} resetKey={resetKey} onRun={setRunHops} replay={replay} onReplayDone={onReplayDone} sessionRevision={sessionRevision} onSessionRevision={setSessionRevision} source={source} />}{section === 'policy' && <PolicyCheckTab resetKey={resetKey} onReplay={startReplay} onSessionRevision={setSessionRevision} />}{section === 'measured' && <MeasuredTab source={source} resetKey={resetKey} />}{section === 'guide' && <section className="page-section"><p className="kicker">Guide</p><h2>Compared with AWS Greenlight</h2>{HELP_SECTIONS.slice(1).map((item) => <section className="card guide-card" key={item.heading}><h2>{item.heading}</h2>{item.body.map((text) => <p key={text}>{text}</p>)}</section>)}</section>}</main>

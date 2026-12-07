@@ -158,7 +158,7 @@ export async function runRealComparison(config, fetchImpl = globalThis.fetch) {
   for (const sequence of ['A', 'B']) {
     await invoke(sequence, 'grant', 'token', tokenUrl, {
       'content-type': 'application/x-www-form-urlencoded', accept: 'application/json', authorization: `Basic ${secrets[1]}`,
-    }, new URLSearchParams({ grant_type: 'client_credentials', scope: env.PF_SCOPE, audience: env.DOOR_URL }).toString());
+    }, new URLSearchParams({ grant_type: 'client_credentials', scope: env.PF_SCOPE, audience: env.DOOR_URL, resource: env.DOOR_URL }).toString());
     const authorization = secrets.length > 2 ? `Bearer ${secrets.at(-1)}` : '';
     if (sequence === 'B') await invoke(sequence, 'tool', 'first', env.DOOR_URL, { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization }, JSON.stringify({ jsonrpc: '2.0', id: `${runId}-first`, method: 'tools/call', params: { name: env.SG_FIRST_TOOL, arguments: toolArguments(env.SG_FIRST_TOOL) } }));
     await invoke(sequence, 'tool', 'second', env.DOOR_URL, { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization }, JSON.stringify({ jsonrpc: '2.0', id: `${runId}-${sequence}`, method: 'tools/call', params: { name: env.SG_SECOND_TOOL, arguments: toolArguments(env.SG_SECOND_TOOL) } }));

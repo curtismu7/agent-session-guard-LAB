@@ -3,7 +3,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../src/App.jsx';
 import { AIRLINE } from '../../server/src/brand/airlineBrand.js';
 
-vi.mock('../src/StoryRoot.jsx', () => ({ default: ({ go }) => <div data-testid="story-root"><button onClick={() => go('agent')}>Story advance</button></div> }));
+const storyState = vi.hoisted(() => ({ realMounts: 0, source: 'mock' }));
+vi.mock('../src/StoryRoot.jsx', () => ({ default: ({ go }) => {
+  if (storyState.source === 'real') storyState.realMounts += 1;
+  return <div data-testid="story-root"><button onClick={() => go('agent')}>Story advance</button></div>;
+} }));
 
 const info = { source: 'mock', realAvailable: false, realMissing: ['PF_ISSUER'], realHelp: 'Owner: add valid Real settings to this lab’s own .env and restart.', packs: ['airlines', 'finance', 'health', 'retail'], chips: [], allPrompts: [], ceiling: 500 };
 const sets = { draft: { label: 'Draft', rules: [] }, fixed: { label: 'Fixed', rules: [] } };
@@ -12,6 +16,9 @@ describe('application shell and policy check', () => {
   beforeEach(() => {
     localStorage.removeItem('asg.story.view');
     sessionStorage.clear();
+    storyState.realMounts = 0;
+    storyState.source = 'mock';
+    window.history.replaceState(null, '', '/#agent');
   });
   it('explains unavailable Real and checks every model request', async () => {
     const checked = { total: 2592, checked: 2592, conflicts: [{}], shadowed: ['one'], unreachable: ['two'], gaps: [{}], guardedOverlaps: [], properties: { P1: { holds: false, counterexample: { outcome: 'permit', calls: [], request: {} } }, P2: { holds: true }, P3: { holds: true } }, honesty: "Checked every request in this lab's model. The AWS announcement describes formal automated reasoning over the policy set and possible call histories; this lab does not do that." };
@@ -58,7 +65,7 @@ describe('application shell and policy check', () => {
     expect(screen.getAllByTestId('story-toggle-story').every((toggle) => toggle.getAttribute('aria-pressed') === 'true')).toBe(true);
     expect(requests.some(([path, method]) => path === '/api/mode' && method === 'POST')).toBe(false);
   });
-  it('keeps a saved Story while the mode is unavailable after an information failure', async () => {
+  it('rejects a saved Story and returns both controls to Demo after an information failure', async () => {
     const requests = [];
     vi.spyOn(globalThis, 'fetch').mockImplementation((path, options = {}) => {
       requests.push([path, options.method || 'GET']);
@@ -70,10 +77,10 @@ describe('application shell and policy check', () => {
     render(<App />);
 
     await screen.findByText('Information unavailable');
-    await waitFor(() => expect(screen.getAllByTestId('story-toggle-story')).toHaveLength(2));
+    await waitFor(() => expect(screen.getAllByTestId('story-toggle-demo')).toHaveLength(2));
     expect(screen.queryByTestId('story-root')).not.toBeInTheDocument();
-    expect(localStorage.getItem('asg.story.view')).toBe('story');
-    expect(screen.getAllByTestId('story-toggle-story').every((toggle) => toggle.getAttribute('aria-pressed') === 'true')).toBe(true);
+    expect(localStorage.getItem('asg.story.view')).toBe('demo');
+    expect(screen.getAllByTestId('story-toggle-demo').every((toggle) => toggle.getAttribute('aria-pressed') === 'true')).toBe(true);
     expect(requests.some(([path, method]) => path === '/api/mode' && method === 'POST')).toBe(false);
   });
   it('rejects a pending manual Story request without entering after Real resolves, including ?story=1', async () => {
@@ -127,6 +134,35 @@ describe('application shell and policy check', () => {
     expect(screen.getAllByTestId('story-toggle-demo').every((toggle) => toggle.getAttribute('aria-pressed') === 'true')).toBe(true);
     expect(requests.some(([path, method]) => path === '/api/mode' && method === 'POST')).toBe(false);
     expect(document.querySelector('[data-testid="mode-modal"]')).toHaveAttribute('data-mode', 'real');
+  });
+  it('never mounts StoryRoot while restoring a saved Story in Real', async () => {
+    storyState.source = 'real';
+    vi.spyOn(globalThis, 'fetch').mockImplementation((path) => Promise.resolve({ ok: true, json: async () => path === '/api/info'
+      ? { ...info, source: 'real', realAvailable: true, sessionRevision: 0 }
+      : path.startsWith('/api/run-observability') ? { record: null } : {} }));
+    localStorage.setItem('asg.story.view', 'story');
+    render(<App />);
+    await waitFor(() => expect(screen.getByTestId('mode-real')).toHaveAttribute('aria-pressed', 'true'));
+    expect(storyState.realMounts).toBe(0);
+  });
+  it('enables the desktop Mock control after an info failure rejected a saved Story request', async () => {
+    const requests = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation((path, options = {}) => {
+      requests.push([path, options.method || 'GET']);
+      return Promise.resolve(path === '/api/info'
+        ? { ok: false, json: async () => ({ message: 'Information unavailable' }) }
+        : path === '/api/mode' ? { ok: true, json: async () => ({ source: 'mock', sessionRevision: 1 }) }
+          : { ok: true, json: async () => path.startsWith('/api/run-observability') ? { record: null } : {} });
+    });
+    localStorage.setItem('asg.story.view', 'story');
+    render(<App />);
+    await screen.findByText('Information unavailable');
+    await waitFor(() => expect(localStorage.getItem('asg.story.view')).toBe('demo'));
+    const mock = screen.getByTestId('mode-mock');
+    expect(mock).not.toHaveAttribute('aria-disabled');
+    expect(mock).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(mock);
+    await waitFor(() => expect(requests.some(([path, method]) => path === '/api/mode' && method === 'POST')).toBe(true));
   });
   it('makes the Real site panel explicit, and Story explicitly changes to simulated Mock', async () => {
     const requests = [];

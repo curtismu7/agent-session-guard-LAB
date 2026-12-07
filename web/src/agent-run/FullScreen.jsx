@@ -71,7 +71,7 @@ export default function FullScreen({ children, label, onClose, onStoryStart, wai
       if (event.shiftKey && (document.activeElement === first || !node.contains(document.activeElement))) { event.preventDefault(); last.focus(); }
       else if (!event.shiftKey && (document.activeElement === last || !node.contains(document.activeElement))) { event.preventDefault(); first.focus(); }
     };
-    const story = (event) => { if (event.detail?.on) { storyStart.current?.(); close.current?.(); } };
+    const story = (event) => { if (event.detail?.on && event.detail.accepted !== false) { storyStart.current?.(); close.current?.(); } };
     if (!supportsInert) {
       document.addEventListener("focusin", contain, true);
       document.addEventListener("click", contain, true);

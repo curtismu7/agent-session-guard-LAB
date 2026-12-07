@@ -43,6 +43,7 @@ test('Real mode makes fresh-token A and B sequences with only the declared read-
     assert.equal(run.source, 'real'); assert.equal(run.mock, false); assert.equal(run.complete, true);
     assert.equal(run.sequences.A.filter((hop) => hop.kind === 'grant').length, 1);
     assert.equal(run.sequences.B.filter((hop) => hop.kind === 'grant').length, 1);
+    assert.deepEqual(stub.grants.map((grant) => grant.resource), [stub.env.DOOR_URL, stub.env.DOOR_URL]);
     assert.deepEqual(stub.calls.map((call) => call.name), ['CountTool', 'SearchIndexTool', 'CountTool']);
     assert.deepEqual(stub.calls.map((call) => call.arguments), [{ index: 'gateway-events' }, { query: '*', size: 1 }, { index: 'gateway-events' }]);
     assert.notEqual(stub.calls[0].authorization, stub.calls[2].authorization);

@@ -15,7 +15,9 @@ Never start the saved interactive Story in Real, because Story requires Mock.
 - Story entry is ignored while `/api/info` is pending or failed because Story must not bypass the explicit Real-to-Mock switch with an unknown mode. Both controls return to Demo; a second click after Real resolves still follows the explicit switch.
 - The Real restore effect exits a saved Story and clears its preference; Story mounts only for confirmed Mock, never while unknown or in Real. No passive mode-switch POST occurs.
 - Restoring Story in Mock does not clear it or issue a mode-switch POST.
-- If `/api/info` fails, the unknown mode does not clear a saved Story or issue a mode-switch POST. Story stays unmounted until a Mock response; manual Demo remains available to leave the saved selection.
+- If `/api/info` fails, the rejected Story request clears the saved preference, returns both controls to Demo and leaves Story unmounted. Mode controls remain usable; the app never infers Real from a failure.
+- A rejected Story request does not unfold `AgentColumn` or close `FullScreen`. The app marks the request accepted only once it can start Story; local provisional listeners honor that result.
+- Real evidence uses shared verdicts (`ok`/`deny`/`error`), lists only successful grants as tokens, and labels unreachable upstream hops as not reached.
 
 ## Out of scope
 Live Real calls or tenant inspection; changing vendored Story/TopMenu code; changing manual Story entry, other UI, doors, environment names, or deployment. The alternative automatic reload-to-Mock switch is not used because it changes the Real page configuration on a passive reload.

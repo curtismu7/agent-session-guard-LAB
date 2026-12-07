@@ -227,6 +227,14 @@ describe("agent fold and in-page full screen", () => {
     rerender(<Page active={false} />);
     expect(screen.queryByRole("dialog", { name: /full screen/ })).toBeNull();
   });
+  test("a rejected Story request leaves the agent folded and full screen open", () => {
+    render(<Page />);
+    fireEvent.click(screen.getByRole("button", { name: "Fold the agent" }));
+    fireEvent.click(screen.getByTestId("evidence-fullscreen"));
+    fireEvent(window, new CustomEvent("story:view", { detail: { on: true, accepted: false } }));
+    expect(screen.getByRole("dialog", { name: /full screen/ })).toBeInTheDocument();
+    expect(screen.getByTestId("agent-column")).toHaveAttribute("hidden");
+  });
   // Never the Approve button itself: one Enter would approve (review of #856). The card is focused; Tab reaches Approve.
   test("Answer exits fullscreen and focuses the approval card, not its button", async () => {
     render(<Page held />);

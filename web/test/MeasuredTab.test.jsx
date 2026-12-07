@@ -81,8 +81,9 @@ describe('Real per-call measurement', () => {
     render(<MeasuredTab source="real" />);
     await screen.findByText(/Different verdicts, observed in this run/);
     fireEvent.click(screen.getByTestId('evtab-sequence'));
-    expect(screen.getByTestId('row-5')).toHaveAttribute('data-verdict', 'refused');
-    expect(screen.getByTestId('row-2')).toHaveAttribute('data-verdict', 'allowed');
+    // Shared evidence vocabulary: deny, not the server-only verdict "refused".
+    expect(screen.getByTestId('row-5')).toHaveAttribute('data-verdict', 'deny');
+    expect(screen.getByTestId('row-2')).toHaveAttribute('data-verdict', 'ok');
     expect(document.body.textContent).not.toContain('stub-only-access-token');
   });
   it('shows a structured incomplete failure, never a same-verdict conclusion', async () => {

@@ -64,7 +64,7 @@ export async function realStub({ doorStatus = 200, grantStatus = 200, refuseDoor
   });
   const issuer = await listener(async (req, res) => {
     const form = new URLSearchParams(await body(req));
-    grants.push({ path: req.url, grant: form.get('grant_type'), scope: form.get('scope'), audience: form.get('audience') });
+    grants.push({ path: req.url, grant: form.get('grant_type'), scope: form.get('scope'), audience: form.get('audience'), resource: form.get('resource') });
     res.writeHead(grantStatus, { 'content-type': 'application/json' });
     res.end(JSON.stringify(grantStatus === 200 ? { access_token: `${TOKEN}-${grants.length}`, token_type: 'Bearer' } : { error: 'access_denied', error_description: echoSecret ? `stub token refusal ${STUB_SECRET}; access_token=upstream-secret-value; password=upstream-password-value; credential=${SYNTHETIC_TOKEN}; client_assertion=client-assertion-secret; code=authorization-code-secret; api_key=api-key-secret; passphrase=passphrase-secret; accessToken=access-token-camel-secret; detail=credential-detail-secret` : 'stub token refusal' }));
   });
