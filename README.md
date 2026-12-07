@@ -2,7 +2,7 @@
 
 **Tier: Demo.** A local, Offline-first scripted-agent lab that compares per-call authorization with an explicitly lab-illustrated session-aware evaluator, plus an exhaustive check of a declared finite request model. The session evaluator is **UNVERIFIED for Privilege**. The checker is not Cedar, SMT, formal verification, or a measurement of AWS Greenlight.
 
-Structure copied from cedar-in-privilege-LAB and hitl-mfa-lab-LAB; scenario content is new.
+Structure copied from cedar-in-privilege-LAB and hitl-mfa-lab-LAB; scenario content is new. The default airlines pack reads PingAir Airlines and `pingair.example` from the byte-identical shared brand copy at `1f764b44`; the assistant label uses `AIRLINE.shortName`. Finance, health and retail retain their organizations. `content-pack.json` is source-authored in this lab (there is no content-pack generator); its old glossary identifier `airguard-fiction` stays stable while its visible wording changes.
 
 ## Run and test
 
@@ -19,7 +19,20 @@ The app has four pages: Agent chat, Policy check, Measured (Real only), and Guid
 
 Mock is the default and needs no settings. Its calls, chat and session-aware decisions are simulated. Observability shows stored simulated events and explicitly not-logged layers; it does not read product logs.
 
-Real measures only two existing read-only tools on an existing Privilege door, in two fresh-token sequences. It creates no Privilege objects and sends no approval push. Chat remains simulated in Real; its observability panel still describes Mock evidence. Measured observability shows locally received responses and explicit not-logged lanes, not a tenant log export. Real is enabled only after the owner supplies valid values in this lab's own `.env`, following `.env.example`, and restarts.
+Real measures only two existing read-only tools on an existing Privilege door, in two fresh-token sequences. Its full Measured page carries the allowed/refused result cards plus the shared Sequence, Movie reel, Topology, Tokens and Flow views of the actual redacted exchanges; selecting a view or a hop's details never reruns the comparison. Tokens are discarded by the server, so the Tokens view lists the grants without inventing decoded claims. Reload restores only a saved result with GET; a mode change, Reset or an unfinished comparison does not restore or rerun it. Story is explicitly switched to Mock before it starts, including Play for me.
+
+It creates no Privilege objects and sends no approval push. Chat remains simulated in Real; its observability panel still describes Mock evidence. Measured observability shows locally received responses and explicit not-logged lanes, not a tenant log export. Real has no held use case, approval endpoint or recordings-capture route; the held refund is Mock-only and never represents a Real hold. Real is enabled only after the owner supplies valid values in this lab's own `.env`, following `.env.example`, and restarts.
+
+## Real check (owner only)
+
+Doors for the owner: **none named or created by this lab**. Use the existing door configured by `DOOR_URL`; do not infer a door name from its URL. Before the live take, run the owner's gateway-policy check for that existing door and verify that its policy permits only the intended read-only tools.
+
+Real variable **names**: `PF_ISSUER`, `PF_CLIENT_ID`, `PF_CLIENT_SECRET`, `PF_SCOPE`, `DOOR_URL`, `SG_FIRST_TOOL`, `SG_SECOND_TOOL`. Values belong only in this lab's `.env`; the default tool names are `SearchIndexTool` and `CountTool`. No Real browser run is a development test: only the owner supplies tenant settings and performs this check.
+
+1. With valid settings, select **Real → Measured → Run comparison**. Expected: REAL is selected; two fresh-token comparisons finish; both read-only tools report their observed HTTP statuses; every one of Sequence, Movie reel, Topology, Tokens and Flow displays the redacted Real exchanges; opening details makes no further calls.
+2. Reload Measured. Expected: the saved result appears with GET only, without issuing new grants or tool calls. Reset or switch to Mock. Expected: the saved comparison disappears and no Real upstream is called.
+3. On Agent chat, type **Verify me**. Expected: the chat is still simulated; no Real chat/session authorization is claimed. Select **Story**, then **Play for me**. Expected: the app first switches visibly to Mock and explains this; no Story action approves or sends a Real hold.
+4. With an owner-prepared door policy that refuses the second call in sequence B only, repeat step 1. Expected: sequence A is allowed, B is refused, and the summary says different verdicts; the five views retain those observed outcomes. Restore the read-only policy afterward. There is no supported Real held-prompt check in this lab.
 
 Shipped: public repo `curtismu7/agent-session-guard-LAB` (tag `v0.1.0`), shelf card `agent-session-guard-lab` (catalog D154, port 7845), lab-proxy route `https://local.ping-devops.com:8443/agent-session-guard/`, and a submodule pin in `AI-DEMO-Standalone`. Development used loopback-only stub doors, never live tenant credentials; Real is measure-only against the owner's existing door.
 

@@ -1,8 +1,8 @@
 # agent-session-guard-LAB
 
-Demo-tier local standalone. Per-call versus session-aware scripted-agent decisions, and an exhaustive finite-model policy check. Work in progress: core is not reviewed or accepted yet.
+Demo-tier local standalone. Per-call versus session-aware scripted-agent decisions, and an exhaustive finite-model policy check. Work in progress: core is not reviewed or accepted yet. The default `airlines` cast is PingAir Airlines from the byte-identical copied shared brand at `server/src/brand/` (`1f764b44`). Bank, health and retail packs are unchanged. `content/customer-story.fixture.json` and `customer.config.example.json` are metadata examples, not live configuration; pack selection remains UI/API-owned.
 
-- Node 26; `npm ci`; `npm test` (`node --test --test-reporter=spec test/*.test.js`); `npm run doctor`.
+- Node 26; `npm ci`; `npm test` (server includes `server/src/brand/*.test.mjs`; web Vitest includes the same copied brand test in its `lab` project); `npm run doctor`.
 - Air unavailable 2026-12-04: builds/tests run locally by owner instruction.
 - Mock only during development. Never use live credentials, create Privilege objects, or send a PingID push. Real is tested only with a stub door.
 - Session-aware decisions are lab-illustrated, UNVERIFIED for Privilege. The finite-model check is not Cedar, SMT or formal automated reasoning; the Greenlight statement is an AWS announcement, not measured here.

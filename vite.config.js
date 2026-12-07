@@ -8,7 +8,7 @@ export default defineConfig({
   test: {
     environment: 'jsdom', setupFiles: './test-setup.js', testTimeout: 15000,
     projects: [
-      { extends: true, test: { name: 'lab', include: ['src/**/*.test.{js,jsx}', 'test/**/*.test.{js,jsx}'], exclude: ['src/agent-run/**'] } },
+      { extends: true, test: { name: 'lab', include: ['src/**/*.test.{js,jsx}', 'test/**/*.test.{js,jsx}', '../server/src/brand/*.test.mjs'], exclude: ['src/agent-run/**'] } },
       // Only the vendored agent-run suites read fixtures relative to web/.
       { extends: true, test: { name: 'agent-run', include: ['src/agent-run/**/*.test.{js,jsx}'], pool: 'forks', setupFiles: ['./test-setup.js', './test-cwd.js'] } },
     ],

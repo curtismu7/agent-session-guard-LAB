@@ -12,6 +12,7 @@ import './gateway-trace/gateway-trace.css';
 import { get, post } from './api.js';
 import graph from './diagram-data.js';
 import { CAST, evidenceHops, outcomeOf } from './evidenceHops.js';
+import { AIRLINE } from '../../server/src/brand/airlineBrand.js';
 
 const EVALUATORS = [['per_call', 'Per call'], ['session', 'With session context']];
 // The server's run.hops are call records (one per tool call, verdicts allowed|refused|held). The evidence column draws the standard
@@ -139,7 +140,7 @@ export default function AgentRunTab({ pack = 'airlines', evaluator = 'per_call',
   };
   const approveAndClose = async () => { const ok = await approve(); if (ok) document.querySelector('[data-testid="composer-input"]')?.focus(); };
   const awaitingApproval = Boolean(approval && live.held);
-  const assistant = ({ airlines: ['AirGuard travel assistant', 'Ask the travel assistant…'], finance: ['Example Bank account assistant', 'Ask the account assistant…'], health: ['Example Health care assistant', 'Ask the care assistant…'], retail: ['Example Retail order assistant', 'Ask the order assistant…'] })[pack] || ['Session guard assistant', 'Ask the assistant…'];
+  const assistant = ({ airlines: [`${AIRLINE.shortName} travel assistant`, 'Ask the travel assistant…'], finance: ['Example Bank account assistant', 'Ask the account assistant…'], health: ['Example Health care assistant', 'Ask the care assistant…'], retail: ['Example Retail order assistant', 'Ask the order assistant…'] })[pack] || ['Session guard assistant', 'Ask the assistant…'];
   const shownRun = turns.at(-1);
   const asked = new Map(live.shown.filter((hop) => hop.kind === 'gateway-check').map((hop) => [hop.call, hop.n]));
   const traces = calls.filter((call) => asked.has(call.id)).map((call) => { const n = asked.get(call.id); const status = call.verdict === 'allowed' ? 200 : call.verdict === 'held' ? 428 : 403; return { step: n, title: call.title, status, trace: { source: 'mock', request: call.request, response: { status, body: call.response }, decisions: [{ id: call.rule || `step-${n}`, label: call.rule || 'default deny', outcome: call.verdict === 'allowed' ? 'pass' : call.verdict === 'held' ? 'info' : 'fail', basis: 'checked', evidence: call.reason }] } }; });

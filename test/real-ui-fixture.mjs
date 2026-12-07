@@ -18,3 +18,14 @@ function assertNoSecrets(value) {
   if (text.includes('stub-only-access-token') || text.includes('test-only-secret-not-for-a-tenant')) throw new Error('Real fixture leaked a stub credential');
 }
 export default run;
+
+export async function refusedUiRun() {
+  const refused = await realStub({ refuseSecondB: true });
+  try {
+    return await withRealEnv(refused.env, async () => {
+      const result = await runRealComparison(realConfig());
+      assertNoSecrets(result);
+      return JSON.parse(JSON.stringify(result));
+    });
+  } finally { await refused.close(); }
+}

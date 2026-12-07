@@ -46,6 +46,7 @@ export async function realStub({ doorStatus = 200, grantStatus = 200, refuseDoor
   const calls = [];
   const grants = [];
   const door = await listener(async (req, res) => {
+    if (req.method !== 'POST') { res.writeHead(405, { 'content-type': 'application/json' }); res.end('{"error":"POST only"}'); return; }
     req.on('aborted', () => {});
     if (!res.listenerCount('close')) res.on('close', () => {});
     const payload = JSON.parse(await body(req));
