@@ -8,5 +8,5 @@
     "member": "{{cast.member}}"
   },
   "greeting": "{{cast.org}} · {{cast.agent}}",
-  "disclosure": "AirGuard Airlines and its people, flights, addresses and support interactions are fictional. Every non-Real tool call is simulated."
+  "disclosure": "PingAir Airlines and its people, flights, addresses and support interactions are fictional. Every non-Real tool call is simulated."
 }

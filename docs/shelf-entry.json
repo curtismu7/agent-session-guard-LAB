@@ -2,7 +2,7 @@
   "id": "agent-session-guard-lab",
   "name": "Agent session guard",
   "kind": "Demo",
-  "description": "Fictional AirGuard Airlines scenarios compare simulated per-call and lab-illustrated session-aware decisions, then exhaustively check a small finite policy model. Catalog id D154 is assigned; this local build does not register it. The AWS Greenlight announcement is not measured here.",
+  "description": "Fictional PingAir Airlines scenarios compare simulated per-call and lab-illustrated session-aware decisions, then exhaustively check a small finite policy model. Catalog id D154 is assigned; this local build does not register it. The AWS Greenlight announcement is not measured here.",
   "port": 7845,
   "catalogId": "D154",
   "healthPath": "/api/health",

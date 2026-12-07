@@ -40,8 +40,8 @@
     },
     {
       "id": "airguard-fiction",
-      "term": "Fictional AirGuard scenario",
-      "definition": "AirGuard Airlines, its travel assistant, flights, personal data, recipients and support outcomes are lab fiction. Mock tool calls and their replies are simulated; illustrative rule behavior is explicitly separated from product measurement."
+      "term": "Fictional PingAir scenario",
+      "definition": "PingAir Airlines, its travel assistant, flights, personal data, recipients and support outcomes are lab fiction. Mock tool calls and their replies are simulated; illustrative rule behavior is explicitly separated from product measurement."
     },
     {
       "id": "announcement-limit",
@@ -73,7 +73,7 @@
     {
       "id": "per-call-baseline",
       "label": "Start with one call at a time",
-      "description": "Chat with the fictional AirGuard travel assistant under the per-call evaluator. Every non-Real response is simulated; no LLM plans the requests.",
+      "description": "Chat with the fictional PingAir travel assistant under the per-call evaluator. Every non-Real response is simulated; no LLM plans the requests.",
       "group": "try-it",
       "action": { "type": "route", "href": "/#agent" },
       "terms": ["per-call", "airguard-fiction"],
@@ -137,7 +137,7 @@
     {
       "id": "S01",
       "title": "Session-aware agent policy",
-      "say": "AirGuard is fictional. Begin with simulated per-call decisions; the later evaluator is lab-illustrated and UNVERIFIED for Privilege."
+      "say": "PingAir is fictional. Begin with simulated per-call decisions; the later evaluator is lab-illustrated and UNVERIFIED for Privilege."
     },
     {
       "id": "S02",

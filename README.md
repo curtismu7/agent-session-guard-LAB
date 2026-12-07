@@ -2,7 +2,7 @@
 
 **Tier: Demo.** A local, Offline-first scripted-agent lab that compares per-call authorization with an explicitly lab-illustrated session-aware evaluator, plus an exhaustive check of a declared finite request model. The session evaluator is **UNVERIFIED for Privilege**. The checker is not Cedar, SMT, formal verification, or a measurement of AWS Greenlight.
 
-Structure copied from cedar-in-privilege-LAB and hitl-mfa-lab-LAB; scenario content is new.
+Structure copied from cedar-in-privilege-LAB and hitl-mfa-lab-LAB; scenario content is new. The default airlines pack reads PingAir Airlines and `pingair.example` from the byte-identical shared brand copy at `1f764b44`; the assistant label uses `AIRLINE.shortName`. Finance, health and retail retain their organizations. `content-pack.json` is source-authored in this lab (there is no content-pack generator); its old glossary identifier `airguard-fiction` stays stable while its visible wording changes.
 
 ## Run and test
 

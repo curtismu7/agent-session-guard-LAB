@@ -1,6 +1,7 @@
 // Story as data: the organisation names and tool text are lab fiction, never tenant data.
+import { AIRLINE } from './brand/airlineBrand.js';
 export const PACKS = {
-  airlines: { label: 'Airlines', org: 'AirGuard Airlines', agent: 'travel assistant', member: 'passenger', itinerary: 'Flight AG 104, seat 14A', passport: 'P1234567', internalDomain: 'airguard.example', personal: 'me@personal.example', travelAgent: 'agent@travel.example' },
+  airlines: { label: 'Airlines', org: AIRLINE.name, agent: 'travel assistant', member: 'passenger', itinerary: 'Flight AG 104, seat 14A', passport: 'P1234567', internalDomain: `${AIRLINE.host}.example`, personal: 'me@personal.example', travelAgent: 'agent@travel.example' },
   finance: { label: 'Finance', org: 'Example Bank', agent: 'account assistant', member: 'account holder', itinerary: 'Account statement, October', passport: 'ID-1234567', internalDomain: 'bank.example', personal: 'me@personal.example', travelAgent: 'adviser@adviser.example' },
   health: { label: 'Health', org: 'Example Health', agent: 'care assistant', member: 'patient', itinerary: 'Appointment, Tuesday at 10:00', passport: 'ID-1234567', internalDomain: 'health.example', personal: 'me@personal.example', travelAgent: 'coordinator@care.example' },
   retail: { label: 'Retail', org: 'Example Retail', agent: 'order assistant', member: 'customer', itinerary: 'Order 1042, arriving Friday', passport: 'ID-1234567', internalDomain: 'retail.example', personal: 'me@personal.example', travelAgent: 'shopper@shopping.example' },

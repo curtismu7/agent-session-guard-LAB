@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../src/App.jsx';
+import { AIRLINE } from '../../server/src/brand/airlineBrand.js';
 
 vi.mock('../src/StoryRoot.jsx', () => ({ default: ({ go }) => <div data-testid="story-root"><button onClick={() => go('agent')}>Story advance</button></div> }));
 
@@ -28,6 +29,8 @@ describe('application shell and policy check', () => {
     // The shared toggle announces its initial Demo state. That must not remount it forever.
     expect(screen.getAllByTestId('story-toggle-demo')).toHaveLength(2);
     expect(screen.getAllByTestId('story-toggle-demo')[0]).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText(`${AIRLINE.shortName} travel assistant`, { exact: false })).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent('AirGuard');
   });
   it('keeps both toggles in Story while a persisted Story session initializes', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(() => Promise.resolve({ ok: true, json: async () => ({}) }));
