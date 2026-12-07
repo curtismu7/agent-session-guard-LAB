@@ -92,8 +92,11 @@ describe('application shell and policy check', () => {
     expect(screen.queryByTestId('story-root')).not.toBeInTheDocument();
     fireEvent.click(screen.getAllByTestId('story-toggle-story')[0]);
 
-    await waitFor(() => expect(screen.getAllByTestId('story-toggle-demo')).toHaveLength(2));
-    expect(screen.getAllByTestId('story-toggle-demo').every((toggle) => toggle.getAttribute('aria-pressed') === 'true')).toBe(true);
+    await waitFor(() => {
+      const toggles = screen.getAllByTestId('story-toggle-demo');
+      expect(toggles).toHaveLength(2);
+      expect(toggles.every((toggle) => toggle.getAttribute('aria-pressed') === 'true')).toBe(true);
+    });
     expect(localStorage.getItem('asg.story.view')).toBe('demo');
     expect(screen.queryByTestId('story-root')).not.toBeInTheDocument();
     expect(requests.some(([path]) => path === '/api/mode')).toBe(false);

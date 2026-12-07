@@ -82,10 +82,11 @@ export default function App() {
   }, [source, storyOn, toggleStory]);
   enterStory.current = async () => {
     if (source === null) {
-      if (!storyActive.current) {
-        try { localStorage.setItem(storyKey('asg'), 'demo'); } catch { /* storage blocked */ }
-        setStoryKeyValue((n) => n + 1);
-      }
+      storyActive.current = false; setStoryOn(false);
+      try { localStorage.setItem(storyKey('asg'), 'demo'); } catch { /* storage blocked */ }
+      setStoryKeyValue((n) => n + 1);
+      const url = new URL(window.location.href); url.searchParams.delete('story');
+      window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
       return;
     }
     if (storyStarting.current) return;
