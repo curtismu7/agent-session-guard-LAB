@@ -33,6 +33,7 @@ export default function App() {
   const startReplay = useCallback((counterexample) => { setEvaluator('session'); setReplay(counterexample); go('agent'); }, []);
   const storyActive = useRef(storyOn);
   const storyStarting = useRef(false);
+  const storyIntent = useRef(0);
   const [storyNotice, setStoryNotice] = useState('');
   const enterStory = useRef(() => {});
   const load = async () => {
@@ -51,7 +52,7 @@ export default function App() {
     const menu = document.querySelector('[data-testid="menu-button"]');
     if (menu?.getAttribute('aria-expanded') === 'true') menu.click();
   };
-  const mode = async (value) => { const r = await post('/api/mode', { source: value }); if (r.ok) { setSource(value); setSessionRevision(r.data.sessionRevision || 0); setReplay(null); setRunHops([]); setResetKey((n) => n + 1); setError(''); setStoryNotice(''); return true; } setError(r.data.message); return false; };
+  const mode = async (value, intent = null) => { if (intent === null) storyIntent.current += 1; const r = await post('/api/mode', { source: value }); if (r.ok) { setSource(value); setSessionRevision(r.data.sessionRevision || 0); setReplay(null); setRunHops([]); setResetKey((n) => n + 1); setError(''); setStoryNotice(''); return true; } setError(r.data.message); return false; };
   const reset = async () => { const r = await post('/api/reset'); if (r.ok) { setSource('mock'); setSessionRevision(r.data.sessionRevision || 0); setEvaluator('per_call'); setPack('airlines'); setReplay(null); setResetKey((n) => n + 1); setRunHops([]); setError(''); window.dispatchEvent(new Event('asg:reset')); } else setError(r.data.message); };
   const changePack = async (value) => {
     const r = await post('/api/session/new');
@@ -68,6 +69,7 @@ export default function App() {
     return () => window.removeEventListener('story:view', choose);
   }, []);
   const toggleStory = useCallback((on, explicit = false) => {
+    storyIntent.current += 1;
     const leaving = storyActive.current && !on;
     storyActive.current = on;
     setStoryOn(on);
@@ -97,15 +99,19 @@ export default function App() {
     }
     if (storyStarting.current) return;
     storyStarting.current = true;
+    const intent = storyIntent.current + 1;
+    storyIntent.current = intent;
     try {
       if (source === 'real') {
-        const switched = await mode('mock');
+        const switched = await mode('mock', intent);
         if (!switched) {
           toggleStory(false, true);
           return;
         }
         setStoryNotice('Story is using this lab’s simulated Mock run. Its Play for me actions run only in Mock.');
       }
+      // A newer explicit Demo or direct mode choice owns the page, even if this request finishes last.
+      if (storyIntent.current !== intent) return;
       try { localStorage.setItem(storyKey('asg'), 'story'); } catch { /* storage blocked */ }
       storyActive.current = true; setStoryOn(true); setStoryKeyValue((n) => n + 1);
       window.dispatchEvent(new Event('story:started'));

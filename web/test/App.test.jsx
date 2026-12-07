@@ -206,6 +206,58 @@ describe('application shell and policy check', () => {
       expect(confirmed).toEqual([true]);
     } finally { window.removeEventListener('story:started', started); }
   });
+  it('does not enter Story after a newer Demo choice while Real-to-Mock is pending', async () => {
+    const requests = [];
+    let finishSwitch;
+    vi.spyOn(globalThis, 'fetch').mockImplementation((path, options = {}) => {
+      requests.push([path, options.method || 'GET']);
+      if (path === '/api/mode') return new Promise((resolve) => {
+        finishSwitch = () => resolve({ ok: true, json: async () => ({ source: 'mock', sessionRevision: 1 }) });
+      });
+      return Promise.resolve({ ok: true, json: async () => path === '/api/info'
+        ? { ...info, source: 'real', realAvailable: true, sessionRevision: 0 }
+        : path.startsWith('/api/run-observability') ? { record: null } : {} });
+    });
+    const started = vi.fn();
+    window.addEventListener('story:started', started);
+    try {
+      render(<App />);
+      await waitFor(() => expect(screen.getByTestId('mode-real')).toHaveAttribute('aria-pressed', 'true'));
+      fireEvent.click(screen.getAllByTestId('story-toggle-story')[0]);
+      await waitFor(() => expect(requests.some(([path]) => path === '/api/mode')).toBe(true));
+      // The duplicated desktop/mobile toggles remount together; click the current Demo control.
+      fireEvent.click(screen.getAllByTestId('story-toggle-demo')[0]);
+      finishSwitch();
+      await waitFor(() => expect(requests.filter(([path]) => path === '/api/mode')).toHaveLength(1));
+      await vi.waitFor(() => expect(screen.getAllByTestId('story-toggle-demo').every((toggle) => toggle.getAttribute('aria-pressed') === 'true')).toBe(true));
+      expect(screen.queryByTestId('story-root')).not.toBeInTheDocument();
+      expect(localStorage.getItem('asg.story.view')).toBe('demo');
+      expect(started).not.toHaveBeenCalled();
+      expect(screen.getByTestId('mode-mock')).toHaveAttribute('aria-pressed', 'true');
+    } finally { window.removeEventListener('story:started', started); }
+  });
+  it('a late Story request cannot override the app’s explicit Demo exit event', async () => {
+    let finishStory;
+    vi.spyOn(globalThis, 'fetch').mockImplementation((path) => {
+      if (path === '/api/mode') return new Promise((resolve) => { finishStory = () => resolve({ ok: true, json: async () => ({ source: 'mock', sessionRevision: 1 }) }); });
+      return Promise.resolve({ ok: true, json: async () => path === '/api/info'
+        ? { ...info, source: 'real', realAvailable: true, sessionRevision: 0 }
+        : path.startsWith('/api/run-observability') ? { record: null } : {} });
+    });
+    const started = vi.fn();
+    window.addEventListener('story:started', started);
+    try {
+      render(<App />);
+      await waitFor(() => expect(screen.getByTestId('mode-real')).toHaveAttribute('aria-pressed', 'true'));
+      fireEvent.click(screen.getAllByTestId('story-toggle-story')[0]);
+      await waitFor(() => expect(finishStory).toBeTypeOf('function'));
+      window.dispatchEvent(new CustomEvent('story:view', { detail: { on: false } }));
+      finishStory();
+      await waitFor(() => expect(localStorage.getItem('asg.story.view')).toBe('demo'));
+      expect(screen.queryByTestId('story-root')).not.toBeInTheDocument();
+      expect(started).not.toHaveBeenCalled();
+    } finally { window.removeEventListener('story:started', started); }
+  });
   it('adopts the mode-change revision even when the evaluator is unchanged', async () => {
     let revision = 0;
     const requests = [];
