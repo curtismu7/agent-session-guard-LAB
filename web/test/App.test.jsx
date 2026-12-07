@@ -41,6 +41,80 @@ describe('application shell and policy check', () => {
     expect(screen.getAllByTestId('story-toggle-story').every((toggle) => toggle.getAttribute('aria-pressed') === 'true')).toBe(true);
     expect(document.querySelector('[data-testid="mode-modal"]')).toBeNull();
   });
+  it('keeps a saved Story in Mock without issuing an extra mode-switch POST', async () => {
+    const requests = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation((path, options = {}) => {
+      requests.push([path, options.method || 'GET']);
+      return Promise.resolve({ ok: true, json: async () => path === '/api/info'
+        ? { ...info, source: 'mock', sessionRevision: 0 }
+        : path.startsWith('/api/run-observability') ? { record: null } : {} });
+    });
+    localStorage.setItem('asg.story.view', 'story');
+    render(<App />);
+
+    await screen.findByTestId('story-root');
+    await waitFor(() => expect(screen.getByTestId('mode-mock')).toHaveAttribute('aria-pressed', 'true'));
+    expect(localStorage.getItem('asg.story.view')).toBe('story');
+    expect(screen.getAllByTestId('story-toggle-story').every((toggle) => toggle.getAttribute('aria-pressed') === 'true')).toBe(true);
+    expect(requests.some(([path, method]) => path === '/api/mode' && method === 'POST')).toBe(false);
+  });
+  it('keeps a saved Story while the mode is unavailable after an information failure', async () => {
+    const requests = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation((path, options = {}) => {
+      requests.push([path, options.method || 'GET']);
+      return Promise.resolve(path === '/api/info'
+        ? { ok: false, json: async () => ({ message: 'Information unavailable' }) }
+        : { ok: true, json: async () => path.startsWith('/api/run-observability') ? { record: null } : {} });
+    });
+    localStorage.setItem('asg.story.view', 'story');
+    render(<App />);
+
+    await screen.findByText('Information unavailable');
+    await screen.findByTestId('story-root');
+    expect(localStorage.getItem('asg.story.view')).toBe('story');
+    expect(screen.getAllByTestId('story-toggle-story').every((toggle) => toggle.getAttribute('aria-pressed') === 'true')).toBe(true);
+    expect(requests.some(([path, method]) => path === '/api/mode' && method === 'POST')).toBe(false);
+  });
+  it('does not enter Story before startup information resolves', async () => {
+    let resolveInfo;
+    const requests = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation((path, options = {}) => {
+      requests.push([path, options.method || 'GET']);
+      if (path === '/api/info') return new Promise((resolve) => { resolveInfo = () => resolve({ ok: true, json: async () => ({ ...info, source: 'real', realAvailable: true, sessionRevision: 0 }) }); });
+      if (path === '/api/mode') return Promise.resolve({ ok: true, json: async () => ({ source: 'mock', sessionRevision: 1 }) });
+      return Promise.resolve({ ok: true, json: async () => ({}) });
+    });
+    render(<App />);
+    fireEvent.click(screen.getAllByTestId('story-toggle-story')[0]);
+
+    expect(localStorage.getItem('asg.story.view')).not.toBe('story');
+    expect(screen.queryByTestId('story-root')).not.toBeInTheDocument();
+    expect(requests.some(([path]) => path === '/api/mode')).toBe(false);
+    resolveInfo();
+    await waitFor(() => expect(screen.getByTestId('mode-real')).toHaveAttribute('aria-pressed', 'true'));
+    expect(localStorage.getItem('asg.story.view')).not.toBe('story');
+    fireEvent.click(screen.getAllByTestId('story-toggle-story')[0]);
+    await waitFor(() => expect(requests.some(([path, method]) => path === '/api/mode' && method === 'POST')).toBe(true));
+  });
+  it('turns a saved Story off after a Real reload instead of starting Story in Real', async () => {
+    const requests = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation((path, options = {}) => {
+      requests.push([path, options.method || 'GET']);
+      return Promise.resolve({ ok: true, json: async () => path === '/api/info'
+        ? { ...info, source: 'real', realAvailable: true, sessionRevision: 0 }
+        : path.startsWith('/api/run-observability') ? { record: null } : {} });
+    });
+    localStorage.setItem('asg.story.view', 'story');
+    localStorage.setItem('asg-mode-seen-real', '1');
+    render(<App />);
+
+    await waitFor(() => expect(screen.getByTestId('mode-real')).toHaveAttribute('aria-pressed', 'true'));
+    await waitFor(() => expect(localStorage.getItem('asg.story.view')).toBe('demo'));
+    expect(screen.queryByTestId('story-root')).not.toBeInTheDocument();
+    expect(screen.getAllByTestId('story-toggle-demo').every((toggle) => toggle.getAttribute('aria-pressed') === 'true')).toBe(true);
+    expect(requests.some(([path, method]) => path === '/api/mode' && method === 'POST')).toBe(false);
+    expect(document.querySelector('[data-testid="mode-modal"]')).toHaveAttribute('data-mode', 'real');
+  });
   it('makes the Real site panel explicit, and Story explicitly changes to simulated Mock', async () => {
     const requests = [];
     vi.spyOn(globalThis, 'fetch').mockImplementation((path, options = {}) => {

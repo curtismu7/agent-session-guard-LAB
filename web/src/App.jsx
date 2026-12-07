@@ -72,7 +72,18 @@ export default function App() {
     const url = new URL(window.location.href); url.searchParams.delete('story');
     window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
   }, []);
+  useEffect(() => {
+    // A saved Story is turned off rather than switching Real to Mock on a passive page load.
+    if (source === 'real' && storyOn) toggleStory(false);
+  }, [source, storyOn, toggleStory]);
   enterStory.current = async () => {
+    if (source === null) {
+      if (!storyActive.current) {
+        try { localStorage.setItem(storyKey('asg'), 'demo'); } catch { /* storage blocked */ }
+        setStoryKeyValue((n) => n + 1);
+      }
+      return;
+    }
     if (storyStarting.current) return;
     storyStarting.current = true;
     try {
@@ -95,6 +106,6 @@ export default function App() {
     {error && <div className="page-error notice" data-tone="error" role="alert"><p className="notice__body">{error}</p></div>}
     {storyNotice && <p className="notice story-mode-notice" role="status" data-testid="story-mock-notice">{storyNotice}</p>}
     <main id="main">{section === 'agent' && <AgentRunTab pack={pack} prompts={info?.chips?.map((chip) => chip.text) || []} evaluator={evaluator} onEvaluator={setEvaluator} resetKey={resetKey} onRun={setRunHops} replay={replay} onReplayDone={onReplayDone} sessionRevision={sessionRevision} onSessionRevision={setSessionRevision} source={source} />}{section === 'policy' && <PolicyCheckTab resetKey={resetKey} onReplay={startReplay} onSessionRevision={setSessionRevision} />}{section === 'measured' && <MeasuredTab source={source} resetKey={resetKey} />}{section === 'guide' && <section className="page-section"><p className="kicker">Guide</p><h2>Compared with AWS Greenlight</h2>{HELP_SECTIONS.slice(1).map((item) => <section className="card guide-card" key={item.heading}><h2>{item.heading}</h2>{item.body.map((text) => <p key={text}>{text}</p>)}</section>)}</section>}</main>
-        <footer className="lab-footer">Scripted agent · simulated Mock calls · session-aware evaluator UNVERIFIED for Privilege · no LLM or formal verification</footer><ModeModal mode={source} suppress={storyOn} storageKey="asg-mode" lines={{ mock: 'All agent calls are simulated. Session context is lab-illustrated, UNVERIFIED for Privilege. Nothing leaves this machine.', real: 'Per-call measured on an existing door with two read-only tools. Session context remains lab-illustrated, UNVERIFIED for Privilege.' }} /><HelpDialog isOpen={help} onClose={() => setHelp(false)} sections={HELP_SECTIONS} storageKey="asg-help" /><TalkTrackDialog isOpen={talk || presenter} onClose={() => { setTalk(false); setPresenter(false); }} talk={TALK_TRACK} storageKey="asg-talk" />{storyOn && <Suspense fallback={<p role="status">Loading story…</p>}><StoryRoot section={section} go={goFromMenu} hops={runHops} onExit={() => toggleStory(false)} /></Suspense>}
+        <footer className="lab-footer">Scripted agent · simulated Mock calls · session-aware evaluator UNVERIFIED for Privilege · no LLM or formal verification</footer><ModeModal mode={source} suppress={storyOn} storageKey="asg-mode" lines={{ mock: 'All agent calls are simulated. Session context is lab-illustrated, UNVERIFIED for Privilege. Nothing leaves this machine.', real: 'Per-call measured on an existing door with two read-only tools. Session context remains lab-illustrated, UNVERIFIED for Privilege.' }} /><HelpDialog isOpen={help} onClose={() => setHelp(false)} sections={HELP_SECTIONS} storageKey="asg-help" /><TalkTrackDialog isOpen={talk || presenter} onClose={() => { setTalk(false); setPresenter(false); }} talk={TALK_TRACK} storageKey="asg-talk" />{storyOn && source !== 'real' && <Suspense fallback={<p role="status">Loading story…</p>}><StoryRoot section={section} go={goFromMenu} hops={runHops} onExit={() => toggleStory(false)} /></Suspense>}
   </div>;
 }
