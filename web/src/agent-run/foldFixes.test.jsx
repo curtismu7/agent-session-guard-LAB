@@ -40,7 +40,7 @@ describe("fold", () => {
     render(<AgentRunLayout agent={<AgentColumn agent={agent} beat={card()} status="held" />} evidence={ev([H(1)])} />);
     fireEvent.click(screen.getByLabelText("Fold the agent"));
     expect(screen.getByTestId("agent-column")).toHaveAttribute("hidden");
-    act(() => { window.dispatchEvent(new CustomEvent("story:view", { detail: { on: true } })); });
+    act(() => { window.dispatchEvent(new CustomEvent("story:started")); });
     expect(screen.getByTestId("agent-column")).not.toHaveAttribute("hidden");
   });
   test("D4 the layout's onAnswer is called by Answer", () => { const f = vi.fn(); render(<AgentRunLayout onAnswer={f} agent={<AgentColumn agent={agent} />} evidence={ev([H(1, { verdict: "held" })])} />); fireEvent.click(screen.getByTestId("evidence-fullscreen")); fireEvent.click(screen.getByText("Answer")); expect(f).toHaveBeenCalledOnce(); });
@@ -121,7 +121,7 @@ describe("fold", () => {
   test("D12 Story start with a view full screen and a card open does not focus Approve", async () => {
     render(<AgentRunLayout agent={<AgentColumn agent={agent} status="held" beat={card()} />} evidence={ev([H(1, { verdict: "held" })])} />);
     fireEvent.click(screen.getByTestId("evidence-fullscreen"));
-    act(() => { window.dispatchEvent(new CustomEvent("story:view", { detail: { on: true } })); });
+    act(() => { window.dispatchEvent(new CustomEvent("story:started")); });
     await settle();
     expect(screen.queryByRole("dialog")).toBeNull();
     notApprove();

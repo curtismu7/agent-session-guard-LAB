@@ -43,6 +43,7 @@ test('Real mode makes fresh-token A and B sequences with only the declared read-
     assert.equal(run.source, 'real'); assert.equal(run.mock, false); assert.equal(run.complete, true);
     assert.equal(run.sequences.A.filter((hop) => hop.kind === 'grant').length, 1);
     assert.equal(run.sequences.B.filter((hop) => hop.kind === 'grant').length, 1);
+    assert.deepEqual(stub.grants.map((grant) => grant.resource), [stub.env.DOOR_URL, stub.env.DOOR_URL]);
     assert.deepEqual(stub.calls.map((call) => call.name), ['CountTool', 'SearchIndexTool', 'CountTool']);
     assert.deepEqual(stub.calls.map((call) => call.arguments), [{ index: 'gateway-events' }, { query: '*', size: 1 }, { index: 'gateway-events' }]);
     assert.notEqual(stub.calls[0].authorization, stub.calls[2].authorization);
@@ -160,6 +161,24 @@ test('a completed B first tool and different second-tool verdicts are honestly r
       assert.equal(result.measured.a.verdict, 'allowed');
       assert.equal(result.measured.b.verdict, 'refused');
       assert.equal(result.measured.sameVerdict, false);
+    });
+  } finally { await stub.close(); }
+});
+
+test('an all-call policy refusal completes both sequences and reports both refused second tools', async () => {
+  const stub = await realStub({ doorStatus: 403 });
+  try {
+    await withRealEnv(stub.env, async () => {
+      const result = await runRealComparison(realConfig());
+      assert.equal(result.complete, true);
+      assert.equal(result.error, null);
+      assert.equal(result.hops.filter((hop) => hop.kind === 'tool').length, 3);
+      assert.equal(stub.calls.length, 3);
+      assert.deepEqual(result.hops.filter((hop) => hop.kind === 'tool').map((hop) => [hop.sequence, hop.tool, hop.verdict, hop.completed]), [
+        ['A', 'second', 'refused', true], ['B', 'first', 'refused', true], ['B', 'second', 'refused', true],
+      ]);
+      assert.equal(result.measured.sameVerdict, true);
+      assert.match(result.reply, /A refused \(403\); B refused \(403\)/);
     });
   } finally { await stub.close(); }
 });

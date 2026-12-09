@@ -71,14 +71,14 @@ export default function FullScreen({ children, label, onClose, onStoryStart, wai
       if (event.shiftKey && (document.activeElement === first || !node.contains(document.activeElement))) { event.preventDefault(); last.focus(); }
       else if (!event.shiftKey && (document.activeElement === last || !node.contains(document.activeElement))) { event.preventDefault(); first.focus(); }
     };
-    const story = (event) => { if (event.detail?.on) { storyStart.current?.(); close.current?.(); } };
+    const story = () => { storyStart.current?.(); close.current?.(); };
     if (!supportsInert) {
       document.addEventListener("focusin", contain, true);
       document.addEventListener("click", contain, true);
       document.addEventListener("pointerdown", contain, true);
     }
     document.addEventListener("keydown", keys, true);
-    window.addEventListener("story:view", story);
+    window.addEventListener("story:started", story);
     focus();
     return () => {
       if (!supportsInert) {
@@ -87,7 +87,7 @@ export default function FullScreen({ children, label, onClose, onStoryStart, wai
         document.removeEventListener("pointerdown", contain, true);
       }
       document.removeEventListener("keydown", keys, true);
-      window.removeEventListener("story:view", story);
+      window.removeEventListener("story:started", story);
       for (const { node: branch, inert, aria } of touched) {
         if (!inert) branch.removeAttribute("inert");
         if (aria == null) branch.removeAttribute("aria-hidden"); else branch.setAttribute("aria-hidden", aria);

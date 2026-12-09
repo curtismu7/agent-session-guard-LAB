@@ -6,6 +6,8 @@ COPY web ./web
 COPY vite.config.js ./
 COPY docs ./docs
 COPY video ./video
+# AgentRunTab imports the shared airline brand from server during the UI build.
+COPY server/src/brand ./server/src/brand
 RUN npm run build
 
 FROM node:26-alpine
