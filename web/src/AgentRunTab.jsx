@@ -26,6 +26,9 @@ function decision(calls, shown) {
   if (!outcome || !settled) return null;
   return { outcome, text: calls.at(-1).reason };
 }
+// Stable consumer boundary for the parent/child session-revision contract test.
+export const AgentRunTabProbe = { rendered: (props) => <AgentRunTab {...props} /> };
+
 export default function AgentRunTab({ pack = 'airlines', evaluator = 'per_call', onEvaluator, prompts = [], resetKey = 0, onRun, replay, onReplayDone, sessionRevision = 0, onSessionRevision, source = 'mock' }) {
   const [turns, setTurns] = useState([]);
   const [session, setSession] = useState(null);

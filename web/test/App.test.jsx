@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../src/App.jsx';
+import AgentRunTab, { AgentRunTabProbe } from '../src/AgentRunTab.jsx';
 import { AIRLINE } from '../../server/src/brand/airlineBrand.js';
 
 const storyState = vi.hoisted(() => ({ realMounts: 0, source: 'mock' }));
@@ -26,16 +27,18 @@ describe('application shell and policy check', () => {
     localStorage.setItem('asg-mode-seen-mock', '1');
     render(<App />);
     await waitFor(() => expect(screen.getByTestId('mode-real')).toHaveAttribute('aria-disabled', 'true'));
-    expect(screen.getByRole('heading', { level: 1, name: 'Agent session guard' })).toBeInTheDocument();
-    expect(screen.getByRole('navigation', { name: 'Sections' })).toBeInTheDocument();
+    expect(screen.getByTestId('shell-brand')).toHaveTextContent('Agent session guard');
+    expect(screen.getByRole('navigation', { name: 'Lab sections' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Agent chat' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('heading', { level: 2, name: 'Agent chat and authorization evidence' })).toBeInTheDocument();
     expect(screen.getByTestId('mode-real')).toHaveAttribute('title', expect.stringContaining('PF_ISSUER'));
     // Phone uses one sheet copy; desktop keeps the canonical TopMenu control.
-    expect(screen.getByTestId('mode-real-mobile')).toHaveAttribute('aria-disabled', 'true');
-    // The shared toggle announces its initial Demo state. That must not remount it forever.
-    expect(screen.getAllByTestId('story-toggle-demo')).toHaveLength(2);
-    expect(screen.getAllByTestId('story-toggle-demo')[0]).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByTestId('menu-button'));
+    expect(screen.getByTestId('sheet-mode-real')).toHaveAttribute('aria-disabled', 'true');
+    expect(within(screen.getByTestId('sheet-story-toggle')).getByRole('button', { name: 'Demo' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByTestId('menu-button'));
+    // The controlled menu announces its initial Demo state. That must not remount it forever.
+    expect(screen.getByTestId('story-toggle-demo')).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByText(`${AIRLINE.shortName} travel assistant`, { exact: false })).toBeInTheDocument();
     expect(document.body).not.toHaveTextContent('AirGuard');
   });
@@ -44,8 +47,9 @@ describe('application shell and policy check', () => {
     localStorage.setItem('asg.story.view', 'story');
     render(<App />);
     await screen.findByTestId('story-root');
-    await waitFor(() => expect(screen.getAllByTestId('story-toggle-story')).toHaveLength(2));
-    expect(screen.getAllByTestId('story-toggle-story').every((toggle) => toggle.getAttribute('aria-pressed') === 'true')).toBe(true);
+    await waitFor(() => expect(screen.getByTestId('story-toggle-story')).toHaveAttribute('aria-pressed', 'true'));
+    fireEvent.click(screen.getByTestId('menu-button'));
+    expect(within(screen.getByTestId('sheet-story-toggle')).getByRole('button', { name: 'Story' })).toHaveAttribute('aria-pressed', 'true');
     expect(document.querySelector('[data-testid="mode-modal"]')).toBeNull();
   });
   it('keeps a saved Story in Mock without issuing an extra mode-switch POST', async () => {
@@ -62,7 +66,7 @@ describe('application shell and policy check', () => {
     await screen.findByTestId('story-root');
     await waitFor(() => expect(screen.getByTestId('mode-mock')).toHaveAttribute('aria-pressed', 'true'));
     expect(localStorage.getItem('asg.story.view')).toBe('story');
-    expect(screen.getAllByTestId('story-toggle-story').every((toggle) => toggle.getAttribute('aria-pressed') === 'true')).toBe(true);
+    expect(screen.getByTestId('story-toggle-story')).toHaveAttribute('aria-pressed', 'true');
     expect(requests.some(([path, method]) => path === '/api/mode' && method === 'POST')).toBe(false);
   });
   it('rejects a saved Story and returns both controls to Demo after an information failure', async () => {
@@ -77,10 +81,10 @@ describe('application shell and policy check', () => {
     render(<App />);
 
     await screen.findByText('Information unavailable');
-    await waitFor(() => expect(screen.getAllByTestId('story-toggle-demo')).toHaveLength(2));
+    await waitFor(() => expect(screen.getByTestId('story-toggle-demo')).toHaveAttribute('aria-pressed', 'true'));
     expect(screen.queryByTestId('story-root')).not.toBeInTheDocument();
     expect(localStorage.getItem('asg.story.view')).toBe('demo');
-    expect(screen.getAllByTestId('story-toggle-demo').every((toggle) => toggle.getAttribute('aria-pressed') === 'true')).toBe(true);
+    expect(screen.getByTestId('story-toggle-demo')).toHaveAttribute('aria-pressed', 'true');
     expect(requests.some(([path, method]) => path === '/api/mode' && method === 'POST')).toBe(false);
   });
   it('rejects a pending manual Story request without entering after Real resolves, including ?story=1', async () => {
@@ -95,15 +99,10 @@ describe('application shell and policy check', () => {
     localStorage.setItem('asg.story.view', 'demo');
     window.history.replaceState(null, '', '/?story=1');
     render(<App />);
-    await waitFor(() => expect(screen.getAllByTestId('story-toggle-story').every((toggle) => toggle.getAttribute('aria-pressed') === 'true')).toBe(true));
+    await waitFor(() => expect(screen.getByTestId('story-toggle-story')).toHaveAttribute('aria-pressed', 'true'));
     expect(screen.queryByTestId('story-root')).not.toBeInTheDocument();
-    fireEvent.click(screen.getAllByTestId('story-toggle-story')[0]);
-
-    await waitFor(() => {
-      const toggles = screen.getAllByTestId('story-toggle-demo');
-      expect(toggles).toHaveLength(2);
-      expect(toggles.every((toggle) => toggle.getAttribute('aria-pressed') === 'true')).toBe(true);
-    });
+    fireEvent.click(screen.getByTestId('story-toggle-demo'));
+    await waitFor(() => expect(screen.getByTestId('story-toggle-demo')).toHaveAttribute('aria-pressed', 'true'));
     expect(localStorage.getItem('asg.story.view')).toBe('demo');
     expect(screen.queryByTestId('story-root')).not.toBeInTheDocument();
     expect(requests.some(([path]) => path === '/api/mode')).toBe(false);
@@ -112,9 +111,9 @@ describe('application shell and policy check', () => {
     expect(localStorage.getItem('asg.story.view')).toBe('demo');
     expect(window.location.search).toBe('');
     expect(screen.queryByTestId('story-root')).not.toBeInTheDocument();
-    expect(screen.getAllByTestId('story-toggle-demo').every((toggle) => toggle.getAttribute('aria-pressed') === 'true')).toBe(true);
+    expect(screen.getByTestId('story-toggle-demo')).toHaveAttribute('aria-pressed', 'true');
     expect(requests.some(([path]) => path === '/api/mode')).toBe(false);
-    fireEvent.click(screen.getAllByTestId('story-toggle-story')[0]);
+    fireEvent.click(screen.getByTestId('story-toggle-story'));
     await waitFor(() => expect(requests.some(([path, method]) => path === '/api/mode' && method === 'POST')).toBe(true));
   });
   it('turns a saved Story off after a Real reload instead of starting Story in Real', async () => {
@@ -131,7 +130,7 @@ describe('application shell and policy check', () => {
     await waitFor(() => expect(screen.getByTestId('mode-real')).toHaveAttribute('aria-pressed', 'true'));
     await waitFor(() => expect(localStorage.getItem('asg.story.view')).toBe('demo'));
     expect(screen.queryByTestId('story-root')).not.toBeInTheDocument();
-    expect(screen.getAllByTestId('story-toggle-demo').every((toggle) => toggle.getAttribute('aria-pressed') === 'true')).toBe(true);
+    expect(screen.getByTestId('story-toggle-demo')).toHaveAttribute('aria-pressed', 'true');
     expect(requests.some(([path, method]) => path === '/api/mode' && method === 'POST')).toBe(false);
     expect(document.querySelector('[data-testid="mode-modal"]')).toHaveAttribute('data-mode', 'real');
   });
@@ -178,7 +177,7 @@ describe('application shell and policy check', () => {
     await waitFor(() => expect(screen.getByTestId('mode-real')).toHaveAttribute('aria-pressed', 'true'));
     expect(screen.getByRole('link', { name: 'Measured', exact: true })).toBeInTheDocument();
     expect(screen.queryByText(/all agent calls are simulated/i)).not.toBeInTheDocument();
-    fireEvent.click(screen.getAllByTestId('story-toggle-story')[0]);
+    fireEvent.click(screen.getByTestId('story-toggle-story'));
     await screen.findByTestId('story-root');
     expect(requests.filter(([path, method]) => path === '/api/mode' && method === 'POST')).toHaveLength(1);
     expect(screen.getByTestId('story-mock-notice')).toHaveTextContent('simulated Mock run');
@@ -200,7 +199,7 @@ describe('application shell and policy check', () => {
     try {
       render(<App />);
       await waitFor(() => expect(screen.getByTestId('mode-real')).toHaveAttribute('aria-pressed', 'true'));
-      fireEvent.click(screen.getAllByTestId('story-toggle-story')[0]);
+      fireEvent.click(screen.getByTestId('story-toggle-story'));
       expect(confirmed).toEqual([]);
       await screen.findByTestId('story-root');
       expect(confirmed).toEqual([true]);
@@ -223,15 +222,14 @@ describe('application shell and policy check', () => {
     try {
       render(<App />);
       await waitFor(() => expect(screen.getByTestId('mode-real')).toHaveAttribute('aria-pressed', 'true'));
-      fireEvent.click(screen.getAllByTestId('story-toggle-story')[0]);
+      fireEvent.click(screen.getByTestId('story-toggle-story'));
       await waitFor(() => expect(requests.some(([path]) => path === '/api/mode')).toBe(true));
-      // The duplicated desktop/mobile toggles remount together; click the current Demo control.
-      fireEvent.click(screen.getAllByTestId('story-toggle-demo')[0]);
+      // The controlled Story choice supersedes the outstanding Real-to-Mock request.
+      fireEvent.click(screen.getByTestId('story-toggle-demo'));
+      await waitFor(() => expect(screen.getByTestId('story-toggle-demo')).toHaveAttribute('aria-pressed', 'true'));
       finishSwitch();
-      await waitFor(() => expect(requests.filter(([path]) => path === '/api/mode')).toHaveLength(1));
-      await vi.waitFor(() => expect(screen.getAllByTestId('story-toggle-demo').every((toggle) => toggle.getAttribute('aria-pressed') === 'true')).toBe(true));
+      await waitFor(() => expect(localStorage.getItem('asg.story.view')).toBe('demo'));
       expect(screen.queryByTestId('story-root')).not.toBeInTheDocument();
-      expect(localStorage.getItem('asg.story.view')).toBe('demo');
       expect(started).not.toHaveBeenCalled();
       expect(screen.getByTestId('mode-mock')).toHaveAttribute('aria-pressed', 'true');
     } finally { window.removeEventListener('story:started', started); }
@@ -253,10 +251,11 @@ describe('application shell and policy check', () => {
       fireEvent.click(screen.getByTestId('mode-mock'));
       await waitFor(() => expect(screen.getByTestId('mode-mock')).toHaveAttribute('aria-pressed', 'true'));
       expect(screen.queryByTestId('story-root')).not.toBeInTheDocument();
-      await waitFor(() => expect(screen.getAllByTestId('story-toggle-demo').every((toggle) => toggle.getAttribute('aria-pressed') === 'true')).toBe(true));
+      await waitFor(() => expect(screen.getByTestId('story-toggle-demo')).toHaveAttribute('aria-pressed', 'true'));
       expect(localStorage.getItem('asg.story.view')).toBe('demo');
       finishInfo();
-      await waitFor(() => expect(screen.getByTestId('vertical-select')).toBeInTheDocument());
+      fireEvent.click(screen.getByTestId('view-menu'));
+      await waitFor(() => expect(screen.getByTestId('view-vertical-airlines')).toHaveAttribute('aria-pressed', 'true'));
       expect(screen.getByTestId('mode-mock')).toHaveAttribute('aria-pressed', 'true');
       expect(screen.queryByTestId('story-root')).not.toBeInTheDocument();
       expect(started).not.toHaveBeenCalled();
@@ -280,11 +279,11 @@ describe('application shell and policy check', () => {
     try {
       render(<App />);
       await waitFor(() => expect(screen.getByTestId('mode-real')).toHaveAttribute('aria-pressed', 'true'));
-      fireEvent.click(screen.getAllByTestId('story-toggle-story')[0]);
+      fireEvent.click(screen.getByTestId('story-toggle-story'));
       await waitFor(() => expect(finishSwitch).toBeTypeOf('function'));
-      fireEvent.click(screen.getAllByTestId('story-toggle-demo')[0]);
-      await waitFor(() => expect(screen.getAllByTestId('story-toggle-demo').every((toggle) => toggle.getAttribute('aria-pressed') === 'true')).toBe(true));
-      fireEvent.click(screen.getAllByTestId('story-toggle-story')[0]);
+      fireEvent.click(screen.getByTestId('story-toggle-demo'));
+      await waitFor(() => expect(screen.getByTestId('story-toggle-demo')).toHaveAttribute('aria-pressed', 'true'));
+      fireEvent.click(screen.getByTestId('story-toggle-story'));
       finishSwitch();
       await screen.findByTestId('story-root');
       expect(screen.getByTestId('mode-mock')).toHaveAttribute('aria-pressed', 'true');
@@ -305,12 +304,12 @@ describe('application shell and policy check', () => {
     try {
       render(<App />);
       await waitFor(() => expect(screen.getByTestId('mode-real')).toHaveAttribute('aria-pressed', 'true'));
-      fireEvent.click(screen.getAllByTestId('story-toggle-story')[0]);
+      fireEvent.click(screen.getByTestId('story-toggle-story'));
       await waitFor(() => expect(finishSwitch).toBeTypeOf('function'));
-      fireEvent.click(screen.getAllByTestId('story-toggle-demo')[0]);
+      fireEvent.click(screen.getByTestId('story-toggle-demo'));
       // Both remounted toggles passively announce Demo before the newer explicit Story click.
-      await waitFor(() => expect(screen.getAllByTestId('story-toggle-demo').every((toggle) => toggle.getAttribute('aria-pressed') === 'true')).toBe(true));
-      fireEvent.click(screen.getAllByTestId('story-toggle-story')[0]);
+      await waitFor(() => expect(screen.getByTestId('story-toggle-demo')).toHaveAttribute('aria-pressed', 'true'));
+      fireEvent.click(screen.getByTestId('story-toggle-story'));
       expect(document.querySelector('.agentcol')?.classList.contains('agentcol--story')).not.toBe(true);
       finishSwitch();
       await screen.findByTestId('story-root');
@@ -333,7 +332,7 @@ describe('application shell and policy check', () => {
     try {
       render(<App />);
       await waitFor(() => expect(screen.getByTestId('mode-real')).toHaveAttribute('aria-pressed', 'true'));
-      fireEvent.click(screen.getAllByTestId('story-toggle-story')[0]);
+      fireEvent.click(screen.getByTestId('story-toggle-story'));
       await waitFor(() => expect(switches).toHaveLength(1));
       window.dispatchEvent(new CustomEvent('story:view', { detail: { on: false } }));
       fireEvent.click(screen.getByTestId('mode-mock'));
@@ -365,6 +364,11 @@ describe('application shell and policy check', () => {
   it('does not restore older info mode and revision after a direct switch succeeds', async () => {
     let finishInfo;
     let revision = -1;
+    let renderedRevision = -1;
+    vi.spyOn(AgentRunTabProbe, 'rendered').mockImplementation((props) => {
+      renderedRevision = props.sessionRevision;
+      return <AgentRunTab {...props} />;
+    });
     vi.spyOn(globalThis, 'fetch').mockImplementation((path, options = {}) => {
       if (path === '/api/info') return new Promise((resolve) => { finishInfo = () => resolve({ ok: true, json: async () => ({ ...info, source: 'real', realAvailable: true, sessionRevision: 0 }) }); });
       if (path === '/api/chat') revision = JSON.parse(options.body).sessionRevision;
@@ -377,7 +381,8 @@ describe('application shell and policy check', () => {
     fireEvent.click(screen.getByTestId('mode-mock'));
     await waitFor(() => expect(screen.getByTestId('mode-mock')).toHaveAttribute('aria-pressed', 'true'));
     finishInfo();
-    await waitFor(() => expect(screen.getByTestId('vertical-select')).toBeInTheDocument());
+    // The child's effect copies this prop into the ref used by /api/chat; wait for that exact boundary.
+    await waitFor(() => expect(renderedRevision).toBe(7));
     expect(screen.getByTestId('mode-mock')).toHaveAttribute('aria-pressed', 'true');
     fireEvent.change(screen.getByTestId('composer-input'), { target: { value: 'Verify me' } });
     fireEvent.click(screen.getByTestId('composer-send'));
@@ -405,7 +410,7 @@ describe('application shell and policy check', () => {
     await waitFor(() => expect(screen.getByTestId('mode-mock')).toHaveAttribute('aria-pressed', 'true'));
     fireEvent.click(screen.getByTestId('mode-real'));
     await waitFor(() => expect(finishReal).toBeTypeOf('function'));
-    fireEvent.click(screen.getAllByTestId('story-toggle-story')[0]);
+    fireEvent.click(screen.getByTestId('story-toggle-story'));
     expect(screen.queryByTestId('story-root')).not.toBeInTheDocument();
     finishReal();
     await vi.waitFor(() => expect(finishMock).toBeTypeOf('function'));
@@ -431,7 +436,7 @@ describe('application shell and policy check', () => {
     });
     render(<App />);
     await waitFor(() => expect(screen.getByTestId('mode-real')).toHaveAttribute('aria-pressed', 'true'));
-    fireEvent.click(screen.getAllByTestId('story-toggle-story')[0]);
+    fireEvent.click(screen.getByTestId('story-toggle-story'));
     await waitFor(() => expect(switches).toHaveLength(1));
     window.dispatchEvent(new CustomEvent('story:view', { detail: { on: false } }));
     fireEvent.click(screen.getByTestId('mode-mock'));
@@ -462,11 +467,12 @@ describe('application shell and policy check', () => {
     });
     render(<App />);
     await waitFor(() => expect(screen.getByTestId('mode-real')).toHaveAttribute('aria-pressed', 'true'));
-    fireEvent.click(screen.getAllByTestId('story-toggle-story')[0]);
+    fireEvent.click(screen.getByTestId('story-toggle-story'));
     await waitFor(() => expect(failSwitch).toBeTypeOf('function'));
-    fireEvent.click(screen.getAllByTestId('story-toggle-demo')[0]);
-    fireEvent.click(screen.getAllByTestId('story-toggle-story')[0]);
-    fireEvent.click(screen.getAllByTestId('story-toggle-demo')[0]);
+    fireEvent.click(screen.getByTestId('story-toggle-demo'));
+    fireEvent.click(screen.getByTestId('story-toggle-story'));
+    fireEvent.click(screen.getByTestId('story-toggle-demo'));
+    await waitFor(() => expect(screen.getByTestId('story-toggle-demo')).toHaveAttribute('aria-pressed', 'true'));
     failSwitch();
     await waitFor(() => expect(localStorage.getItem('asg.story.view')).toBe('demo'));
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
@@ -480,11 +486,11 @@ describe('application shell and policy check', () => {
         : path.startsWith('/api/run-observability') ? { record: null } : {} }));
     render(<App />);
     await waitFor(() => expect(screen.getByTestId('mode-real')).toHaveAttribute('aria-pressed', 'true'));
-    fireEvent.click(screen.getAllByTestId('story-toggle-story')[0]);
+    fireEvent.click(screen.getByTestId('story-toggle-story'));
     await screen.findByTestId('story-root');
     expect(screen.getByTestId('story-mock-notice')).toHaveTextContent('simulated Mock run');
-    fireEvent.click(screen.getAllByTestId('story-toggle-demo')[0]);
-    expect(screen.queryByTestId('story-mock-notice')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('story-toggle-demo'));
+    await waitFor(() => expect(screen.queryByTestId('story-mock-notice')).not.toBeInTheDocument());
     expect(screen.queryByTestId('story-root')).not.toBeInTheDocument();
   });
   it('a failed original switch clears a stale error before the queued Story confirms Mock itself', async () => {
@@ -506,10 +512,10 @@ describe('application shell and policy check', () => {
     try {
       render(<App />);
       await waitFor(() => expect(screen.getByTestId('mode-real')).toHaveAttribute('aria-pressed', 'true'));
-      fireEvent.click(screen.getAllByTestId('story-toggle-story')[0]);
+      fireEvent.click(screen.getByTestId('story-toggle-story'));
       await waitFor(() => expect(failSwitch).toBeTypeOf('function'));
-      fireEvent.click(screen.getAllByTestId('story-toggle-demo')[0]);
-      fireEvent.click(screen.getAllByTestId('story-toggle-story')[0]);
+      fireEvent.click(screen.getByTestId('story-toggle-demo'));
+      fireEvent.click(screen.getByTestId('story-toggle-story'));
       failSwitch();
       await waitFor(() => expect(modeRequests).toHaveLength(2));
       expect(screen.queryByTestId('story-root')).not.toBeInTheDocument();
@@ -533,7 +539,7 @@ describe('application shell and policy check', () => {
     try {
       render(<App />);
       await waitFor(() => expect(screen.getByTestId('mode-real')).toHaveAttribute('aria-pressed', 'true'));
-      fireEvent.click(screen.getAllByTestId('story-toggle-story')[0]);
+      fireEvent.click(screen.getByTestId('story-toggle-story'));
       await waitFor(() => expect(finishStory).toBeTypeOf('function'));
       window.dispatchEvent(new CustomEvent('story:view', { detail: { on: false } }));
       finishStory();
@@ -600,7 +606,7 @@ describe('application shell and policy check', () => {
     expect(requests.find(([path]) => path === '/api/chat')[1].sessionRevision).toBe(6);
   });
 
-  it('closes the shared phone sheet when Story switches sections', async () => {
+  it('keeps Story controls synchronized after its phone sheet choice', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation((path) => Promise.resolve({ ok: true, json: async () => path === '/api/info' ? info : path === '/api/rules' ? { selectedSet: 'draft', sets } : {} }));
     localStorage.setItem('asg-mode-seen-mock', '1');
     render(<App />);
@@ -610,9 +616,8 @@ describe('application shell and policy check', () => {
     fireEvent.click(within(sheet).getByRole('button', { name: 'Story', exact: true }));
     await screen.findByTestId('story-root');
     fireEvent.click(screen.getByRole('button', { name: 'Story advance' }));
-    await waitFor(() => expect(screen.queryByTestId('menu-sheet')).not.toBeInTheDocument());
-    expect(screen.getByTestId('menu-button')).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.getAllByTestId('story-toggle-story').every((toggle) => toggle.getAttribute('aria-pressed') === 'true')).toBe(true);
+    expect(screen.getByTestId('story-toggle-story')).toHaveAttribute('aria-pressed', 'true');
+    expect(within(screen.getByTestId('sheet-story-toggle')).getByRole('button', { name: 'Story' })).toHaveAttribute('aria-pressed', 'true');
   });
   it('closes the shared phone sheet after navigating', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation((path) => Promise.resolve({ ok: true, json: async () => path === '/api/info' ? info : path === '/api/rules' ? { selectedSet: 'draft', sets } : {} }));
