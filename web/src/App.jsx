@@ -1,10 +1,11 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import TopMenu, { applyFontSize } from './top-menu/TopMenu.jsx';
+import ShellBar from './top-menu/ShellBar.jsx';
+import { applyFontSize } from './top-menu/TopMenu.jsx';
 import ModeModal from './mode-modal/ModeModal.jsx';
-import StoryToggle, { readView, storyKey } from './story/StoryToggle.jsx';
+import { readView, storyKey } from './story/StoryToggle.jsx';
 import HelpDialog from './help-dialog/HelpDialog.jsx';
 import TalkTrackDialog from './talk-track/TalkTrackDialog.jsx';
-import AgentRunTab from './AgentRunTab.jsx';
+import { AgentRunTabProbe } from './AgentRunTab.jsx';
 import PolicyCheckTab from './PolicyCheckTab.jsx';
 import MeasuredTab from './MeasuredTab.jsx';
 import { HELP_SECTIONS, TALK_TRACK } from './helpContent.js';
@@ -28,6 +29,7 @@ export default function App() {
   const [replay, setReplay] = useState(null);
   const [sessionRevision, setSessionRevision] = useState(0);
   const [storyOn, setStoryOn] = useState(() => readView('asg') === 'story');
+  const [storyChoice, setStoryChoice] = useState(() => readView('asg'));
   const [storyKeyValue, setStoryKeyValue] = useState(0);
   const [runHops, setRunHops] = useState([]);
   const onReplayDone = useCallback(() => setReplay(null), []);
@@ -59,9 +61,11 @@ export default function App() {
   const go = (id) => { setSection(id); history.replaceState(null, '', `#${id}`); };
   const goFromMenu = (id) => {
     go(id);
-    // Shared TopMenu reacts to this app-owned request without changing its pinned bytes.
-    const menu = document.querySelector('[data-testid="menu-button"]');
-    if (menu?.getAttribute('aria-expanded') === 'true') menu.click();
+    const active = document.activeElement;
+    if (active?.closest('[data-testid="menu-sheet"] [data-top-menu-close]')) {
+      const menu = document.querySelector('[data-testid="menu-button"]');
+      if (menu?.getAttribute('aria-expanded') === 'true') menu.click();
+    }
   };
   const mode = async (value, intent = null) => {
     pendingModeRequests.current += 1;
@@ -130,6 +134,7 @@ export default function App() {
     if (!on || leaving || savedStory) storyIntent.current += 1;
     storyActive.current = on;
     setStoryOn(on);
+    setStoryChoice(on ? 'story' : 'demo');
     if (!on) {
       if (explicit) setStoryNotice('');
       try { localStorage.setItem(storyKey('asg'), 'demo'); } catch { /* storage blocked */ }
@@ -172,7 +177,7 @@ export default function App() {
       // Replay after the first switch skips POST /api/mode, so mount the notice with Story itself.
       setStoryNotice('Story is using this lab’s simulated Mock run. Its Play for me actions run only in Mock.');
       try { localStorage.setItem(storyKey('asg'), 'story'); } catch { /* storage blocked */ }
-      storyActive.current = true; setStoryOn(true); setStoryKeyValue((n) => n + 1);
+      storyActive.current = true; setStoryOn(true); setStoryChoice('story'); setStoryKeyValue((n) => n + 1);
       window.dispatchEvent(new Event('story:started'));
     } finally {
       storyStarting.current = false;
@@ -185,11 +190,16 @@ export default function App() {
   };
   const realHint = info?.realAvailable === false ? `Real is unavailable. Missing: ${info.realMissing?.join(', ') || 'valid settings'}. ${info.realHelp || ''}` : 'Real measures two read-only tools on an existing door.';
   const storyLocksMode = storyOn && source === 'mock';
-  const navigation = <><div className="app-mode-mobile"><span className="kicker">Mode</span><span className="seg" role="group" aria-label="Mode"><button type="button" data-testid="mode-mock-mobile" aria-pressed={source === 'mock'} aria-disabled={storyLocksMode || undefined} title={storyLocksMode ? 'Story uses the simulated Mock run in this lab.' : undefined} onClick={() => !storyLocksMode && storyOn && source === null ? toggleStory(false, true) : !storyLocksMode && source !== 'mock' && mode('mock')}>Mock</button><button type="button" data-testid="mode-real-mobile" aria-pressed={source === 'real'} aria-disabled={storyLocksMode || (info ? info.realAvailable === false : false)} title={storyLocksMode ? 'Story uses the simulated Mock run in this lab.' : info?.realAvailable === false ? realHint : undefined} onClick={() => !storyLocksMode && info?.realAvailable && source !== 'real' && mode('real')}>Real{info?.realAvailable === false ? ' 🔒' : ''}</button></span></div><nav className="shell-nav sheet__nav" aria-label="Sections">{[['agent', 'Agent chat'], ['policy', 'Policy check'], ['measured', 'Measured'], ['guide', 'Guide']].map(([id, label]) => <a href={`#${id}`} key={id} aria-current={section === id ? 'page' : undefined} onClick={(event) => { event.preventDefault(); goFromMenu(id); }}>{label}</a>)}</nav><div className="app-story-mobile"><StoryToggle key={`mobile-${storyKeyValue}`} prefix="asg" /></div></>;
-  return <div className={`app ${presenter ? 'presenter' : ''}`}><a className="skip-link" href="#main">Skip to content</a><header className="shell-bar"><div className="shell-brand"><span className="brand-mark" aria-hidden="true">◆</span><span className="shell-brand__text"><h1>Agent session guard</h1><span className="shell-brand__tag">Session-aware agent policy</span></span></div><TopMenu mode={{ value: source || 'unknown', onChange: (value) => { if (!storyLocksMode) mode(value); }, realAvailable: info ? info.realAvailable : null, realHint }} vertical={{ value: pack, options: info?.packs || [], onChange: changePack }} theme={{ value: theme, onChange: setTheme }} fontSize={{ value: fontSize, onChange: setFontSize }} present={{ active: presenter, onToggle: () => setPresenter((old) => !old), label: 'Presenter (Alt+P)' }} talkTrack={{ active: talk, onToggle: () => setTalk((old) => !old) }} help={{ onClick: () => setHelp(true) }} version="0.1.0" onReset={reset} extra={<StoryToggle key={storyKeyValue} prefix="asg" />}>{navigation}</TopMenu></header>
+  const chooseStory = (value) => {
+    // Reflect the request even before Mock confirmation, so the controlled menu accepts a cancellation.
+    setStoryChoice(value);
+    try { localStorage.setItem(storyKey('asg'), value); } catch { /* storage blocked */ }
+    window.dispatchEvent(new CustomEvent('story:view', { detail: { on: value === 'story' } }));
+  };
+  return <div className={`app ${presenter ? 'presenter' : ''}`}><a className="skip-link" href="#main">Skip to content</a><ShellBar brand={{ mark: '◆', name: 'Agent session guard' }} nav={{ items: [{ id: 'agent', label: 'Agent chat' }, { id: 'policy', label: 'Policy check' }, { id: 'measured', label: 'Measured' }, { id: 'guide', label: 'Guide' }], current: section, onSelect: goFromMenu }} mode={{ value: source || 'unknown', onChange: (value) => { if (!storyLocksMode) mode(value); }, realAvailable: info ? info.realAvailable : null, realHint }} demoStory={{ value: storyChoice, onChange: chooseStory }} vertical={{ value: pack, options: info?.packs || [], onChange: changePack }} theme={{ value: theme, onChange: setTheme }} fontSize={{ value: fontSize, onChange: setFontSize }} present={{ active: presenter, onToggle: () => setPresenter((old) => !old), label: 'Presenter (Alt+P)' }} talkTrack={{ active: talk, onToggle: () => setTalk((old) => !old) }} help={{ onClick: () => setHelp(true) }} version="0.1.0" onReset={reset} shelf />
     {error && <div className="page-error notice" data-tone="error" role="alert"><p className="notice__body">{error}</p></div>}
     {storyNotice && <p className="notice story-mode-notice" role="status" data-testid="story-mock-notice">{storyNotice}</p>}
-    <main id="main">{section === 'agent' && <AgentRunTab pack={pack} prompts={info?.chips?.map((chip) => chip.text) || []} evaluator={evaluator} onEvaluator={setEvaluator} resetKey={resetKey} onRun={setRunHops} replay={replay} onReplayDone={onReplayDone} sessionRevision={sessionRevision} onSessionRevision={setSessionRevision} source={source} />}{section === 'policy' && <PolicyCheckTab resetKey={resetKey} onReplay={startReplay} onSessionRevision={setSessionRevision} />}{section === 'measured' && <MeasuredTab source={source} resetKey={resetKey} />}{section === 'guide' && <section className="page-section"><p className="kicker">Guide</p><h2>Compared with AWS Greenlight</h2>{HELP_SECTIONS.slice(1).map((item) => <section className="card guide-card" key={item.heading}><h2>{item.heading}</h2>{item.body.map((text) => <p key={text}>{text}</p>)}</section>)}</section>}</main>
+    <main id="main">{section === 'agent' && <AgentRunTabProbe.rendered pack={pack} prompts={info?.chips?.map((chip) => chip.text) || []} evaluator={evaluator} onEvaluator={setEvaluator} resetKey={resetKey} onRun={setRunHops} replay={replay} onReplayDone={onReplayDone} sessionRevision={sessionRevision} onSessionRevision={setSessionRevision} source={source} />}{section === 'policy' && <PolicyCheckTab resetKey={resetKey} onReplay={startReplay} onSessionRevision={setSessionRevision} />}{section === 'measured' && <MeasuredTab source={source} resetKey={resetKey} />}{section === 'guide' && <section className="page-section"><p className="kicker">Guide</p><h2>Compared with AWS Greenlight</h2>{HELP_SECTIONS.slice(1).map((item) => <section className="card guide-card" key={item.heading}><h2>{item.heading}</h2>{item.body.map((text) => <p key={text}>{text}</p>)}</section>)}</section>}</main>
         <footer className="lab-footer">Scripted agent · simulated Mock calls · session-aware evaluator UNVERIFIED for Privilege · no LLM or formal verification</footer><ModeModal mode={source} suppress={storyOn} storageKey="asg-mode" lines={{ mock: 'All agent calls are simulated. Session context is lab-illustrated, UNVERIFIED for Privilege. Nothing leaves this machine.', real: 'Per-call measured on an existing door with two read-only tools. Session context remains lab-illustrated, UNVERIFIED for Privilege.' }} /><HelpDialog isOpen={help} onClose={() => setHelp(false)} sections={HELP_SECTIONS} storageKey="asg-help" /><TalkTrackDialog isOpen={talk || presenter} onClose={() => { setTalk(false); setPresenter(false); }} talk={TALK_TRACK} storageKey="asg-talk" />{storyOn && source === 'mock' && <Suspense fallback={<p role="status">Loading story…</p>}><StoryRoot section={section} go={goFromMenu} hops={runHops} onExit={() => toggleStory(false, true)} /></Suspense>}
   </div>;
 }
